@@ -49,22 +49,31 @@ public enum GitInfo {
         return nil
     }
 
-    /// Output of `git config -z --show-scope --name-only --list` (records: scope, key, scope, key ...).
-    /// Names of the filter drivers that the system and global configuration are not the only ones to define.
-    public static func filterDriversToNeutralise(_ output: String) -> [String] {
-        let fields = output.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
-        var names = Set<String>()
+    enum FilterPlan: Equatable {
+        case drivers([String])   // plain ASCII names to switch off (possibly none)
+        case refuse              // a name or listing that cannot be handled exactly: do not run status
+    }
+
+    /// Output of `git config -z --show-scope --name-only --list` as bytes (records: scope, key, scope, key ...).
+    /// Works on bytes, never on grapheme clusters or decoded text: a name that is empty or has a byte outside 0x20-0x7E
+    /// (it cannot be passed through the environment exactly) is refused, as is a listing that is not whole scope/key pairs.
+    static func filterPlan(_ listing: Data) -> FilterPlan {
+        var fields = listing.split(separator: 0, omittingEmptySubsequences: false).map { [UInt8]($0) }
+        if fields.last?.isEmpty == true { fields.removeLast() }   // -z ends the last record with NUL
+        guard fields.count % 2 == 0 else { return .refuse }
+        let prefix = Array("filter.".utf8)
+        var names = Set<[UInt8]>()
         var i = 0
-        while i + 1 < fields.count {
+        while i < fields.count {
             let scope = fields[i], key = fields[i + 1]
             i += 2
-            guard scope != "system", scope != "global", key.hasPrefix("filter."),
-                  let lastDot = key.lastIndex(of: "."), lastDot > key.index(key.startIndex, offsetBy: "filter.".count - 1)
-            else { continue }
-            let name = String(key[key.index(key.startIndex, offsetBy: "filter.".count)..<lastDot])
-            if !name.isEmpty { names.insert(name) }
+            if scope == Array("system".utf8) || scope == Array("global".utf8) { continue }
+            guard key.starts(with: prefix), let lastDot = key.lastIndex(of: 0x2E), lastDot >= prefix.count else { continue }
+            let name = Array(key[prefix.count..<lastDot])
+            if name.isEmpty || name.contains(where: { $0 < 0x20 || $0 > 0x7E }) { return .refuse }
+            names.insert(name)
         }
-        return names.sorted()
+        return .drivers(names.map { String(decoding: $0, as: UTF8.self) }.sorted())
     }
 
     /// Environment entries (GIT_CONFIG_COUNT and its keys and values) that switch the given filter drivers off.
@@ -99,14 +108,14 @@ public enum GitReader {
     public static let timeout: TimeInterval = 2
 
     enum ToolResult: Equatable {
-        case output(String)
+        case output(Data)
         case failed      // could not start, or ended with a non-zero status
         case timedOut    // still running at the time limit, and stopped by us
     }
 
     /// Standard output when the tool ends with status 0 within `timeout`; nil otherwise (a tool still running is killed).
     public static func runTool(_ path: String, _ args: [String], timeout: TimeInterval) -> String? {
-        if case .output(let s) = runToolDetailed(path, args, timeout: timeout) { return s }
+        if case .output(let d) = runToolDetailed(path, args, timeout: timeout) { return String(decoding: d, as: UTF8.self) }
         return nil
     }
 
@@ -161,11 +170,14 @@ public enum GitReader {
                 _ = exited.wait(timeout: .now() + 1)
             }
         }
-        _ = readDone.wait(timeout: .now() + 1)
+        // Output counts only when the reader saw end of file. If it did not (something else still holds the pipe), the call
+        // fails. The reader thread may stay blocked in its read; closing the handle makes its next call throw and end the
+        // thread, and it only touches objects it holds itself (handle, collector, semaphore), never freed state.
+        let sawEnd = readDone.wait(timeout: .now() + 1) == .success
         try? reader.close()
         if timedOut { return .timedOut }
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return .failed }
-        return .output(String(decoding: collector.data, as: UTF8.self))
+        guard sawEnd, process.terminationReason == .exit, process.terminationStatus == 0 else { return .failed }
+        return .output(collector.data)
     }
 
     /// Blocks: normally a few milliseconds, but a stuck git can take up to about 30 seconds
@@ -175,23 +187,26 @@ public enum GitReader {
     }
 
     static func read(repoPath: String, timeout: TimeInterval) -> RepoState {
+        read(repoPath: repoPath) { args, extra in
+            runToolDetailed(gitPath, ["-C", repoPath, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] + args,
+                            timeout: timeout, extraEnvironment: extra)
+        }
+    }
+
+    /// `run` gets the git arguments (after `-C <path> -c ...`) and extra environment, and runs git.
+    static func read(repoPath: String, run: ([String], [String: String]) -> ToolResult) -> RepoState {
         do { _ = try FileManager.default.contentsOfDirectory(atPath: repoPath) }
         catch let error as CocoaError where error.code == .fileReadNoPermission { return .denied }
         catch { return .notARepo }
 
-        func gitWith(_ extra: [String: String], _ args: [String]) -> ToolResult {
-            runToolDetailed(gitPath, ["-C", repoPath, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] + args,
-                            timeout: timeout, extraEnvironment: extra)
-        }
-        func git(_ args: String...) -> ToolResult { gitWith([:], args) }
-        func text(_ r: ToolResult) -> String? { if case .output(let s) = r { return s }; return nil }
+        func git(_ args: String...) -> ToolResult { run(args, [:]) }
+        func text(_ r: ToolResult) -> String? { if case .output(let d) = r { return String(decoding: d, as: UTF8.self) }; return nil }
 
         // Filter programs named by the repository's own configuration must not run during `status`.
         let listing = git("config", "-z", "--show-scope", "--name-only", "--list")
         if listing == .timedOut { return .timedOut }
-        guard let listed = text(listing) else { return .notARepo }
-        let overrides = GitInfo.filterOverrides(GitInfo.filterDriversToNeutralise(listed))
-        let statusResult = gitWith(overrides, ["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty"])
+        guard case .output(let listed) = listing, case .drivers(let drivers) = GitInfo.filterPlan(listed) else { return .notARepo }
+        let statusResult = run(["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty"], GitInfo.filterOverrides(drivers))
         if statusResult == .timedOut { return .timedOut }
         guard let status = text(statusResult), let parsed = GitInfo.parseStatus(status) else { return .notARepo }
 
