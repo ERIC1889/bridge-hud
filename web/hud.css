@@ -41,7 +41,16 @@ body.standalone { background: #030712; }
 .panel svg.schem{display:block;width:100%;height:4.4em;overflow:visible}
 .tele{display:flex;align-items:flex-end;gap:2em;margin-top:.7em}
 .tele b{display:block;font-weight:400;font-size:1.02em;color:#fff}
-.tele .cut{margin-left:auto}
+.tele .cut{margin-left:auto;flex:none;white-space:nowrap}
+.tele>div{min-width:0}
+.tele>div:not(:first-child){flex:none}
+.tele b{white-space:nowrap}
+.tele b.trunc{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.schemnote{height:4.4em;display:flex;align-items:center}
+.schemnote .lab{text-transform:none;letter-spacing:.08em}
+.title .hint{opacity:.5}
+.title.editing>*{visibility:hidden}
+[data-act]{cursor:pointer}
 
 .corelab .st{font-size:1.9em;font-weight:300;color:#fff;line-height:1.15}
 .corelab .el{font-size:1.25em;font-weight:300}

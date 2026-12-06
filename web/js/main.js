@@ -206,6 +206,19 @@ scene.addEventListener('click', (e) => {
     post({ type: 'fold', id, folded: next.includes(id) });
     return;
   }
+  const act = e.target.closest('[data-widget="carryon"] [data-act]');
+  if (act) {
+    const kind = act.dataset.act;
+    if (kind === 'edit') {
+      const r = act.getBoundingClientRect();
+      post({ type: 'carryon.edit', x: r.left, y: r.top, w: r.width, h: r.height, fontPx: parseFloat(getComputedStyle(act).fontSize) });
+    } else if (kind === 'next') {
+      post({ type: 'carryon.next' });
+    } else if (kind === 'open') {
+      post({ type: 'carryon.open' });
+    }
+    return;
+  }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });
 });
 
