@@ -4,8 +4,8 @@ import AppKit
 /// The page only says which picture is being dragged and where it is; the file and the drag are the app's.
 @MainActor
 final class FileDrag: NSObject, NSDraggingSource {
-    /// Called when a drag ended, dropped or not.
-    var onEnd: (() -> Void)?
+    /// Called when a drag ended; `true` when it was dropped on something that took it.
+    var onEnd: ((Bool) -> Void)?
     private(set) var isDragging = false
 
     /// `rect` is the picture's box in the page (points from the view's top left). `event` is the mouse-down that
@@ -32,6 +32,6 @@ final class FileDrag: NSObject, NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         isDragging = false
         Log.write(operation == [] ? "capture drag ended" : "capture drag dropped")
-        onEnd?()
+        onEnd?(operation != [])
     }
 }

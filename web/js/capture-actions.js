@@ -42,7 +42,11 @@ export function watchCaptures(root, post) {
     press = null;
     if (wasDrag) return;
     const msg = captureMessage(e.target, false);
-    if (msg) post(msg);
+    if (!msg) return;
+    // The second click of a double click lands on whatever slid under the pointer after the first one: the words on
+    // a picture, the button and the count act once per gesture. A picture still copies (the double click opens it).
+    if (e.detail > 1 && msg.type !== 'capture.copy') return;
+    post(msg);
   });
   root.addEventListener('dblclick', (e) => {
     const msg = captureMessage(e.target, true);

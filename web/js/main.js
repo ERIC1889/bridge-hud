@@ -265,13 +265,21 @@ watchCaptures(scene, post);
 // never applies on this page. The app says where the pointer is, and what is under it gets the class "hot",
 // which the styles treat as ":hover".
 let hot = null;
-onPointer((at) => {
-  const next = at ? document.elementFromPoint(at.x, at.y)?.closest('.th, .shot, .fold-title') ?? null : null;
+let pointerAt = null;
+// Also after a redraw: the pointer may rest on a picture that was not there before, and no new position comes
+// until it moves.
+function applyHot() {
+  const next = pointerAt ? document.elementFromPoint(pointerAt.x, pointerAt.y)?.closest('.th, .shot, .fold-title') ?? null : null;
   if (next === hot) return;
   hot?.classList.remove('hot');
   hot = next;
   hot?.classList.add('hot');
+}
+onPointer((at) => {
+  pointerAt = at;
+  applyHot();
 });
+onUpdate(applyHot); // registered after the handler that draws, so it runs on what was just drawn
 
 // --- start ------------------------------------------------------------
 if (!window.webkit) document.body.classList.add('standalone'); // opened in a plain browser

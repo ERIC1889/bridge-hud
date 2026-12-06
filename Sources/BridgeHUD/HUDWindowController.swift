@@ -107,7 +107,7 @@ final class HUDWindowController: NSObject {
             return event
         }
         // A drag that ends leaves the keyboard with the HUD panel if the press gave it to it.
-        drag.onEnd = { [weak self] in self?.releaseKeyIfHeld() }
+        drag.onEnd = { [weak self] _ in self?.releaseKeyIfHeld() }
         proxy.target = self
         config.userContentController.add(proxy, name: "hud")
         webView.navigationDelegate = proxy

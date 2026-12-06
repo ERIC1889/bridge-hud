@@ -4,14 +4,18 @@ import Foundation
 public struct Capture: Equatable, Sendable {
     public var url: URL
     public var taken: Date
+    /// When it came into the folder it is in, when the Mac knows: later than `taken` for a capture put back from the
+    /// Trash, moved or copied in, or released. The clean-up counts its days from the later of the two.
+    public var arrived: Date?
     /// It lies under `Keep/`: never cleaned up automatically.
     public var kept: Bool
     /// The folder under `Keep/` it is in, when it was kept for a project.
     public var project: String?
 
-    public init(url: URL, taken: Date, kept: Bool = false, project: String? = nil) {
+    public init(url: URL, taken: Date, kept: Bool = false, project: String? = nil, arrived: Date? = nil) {
         self.url = url
         self.taken = taken
+        self.arrived = arrived
         self.kept = kept
         self.project = project
     }
@@ -47,16 +51,18 @@ public enum CaptureRules {
     /// Only regular files count: no folders, no links, nothing hidden, nothing empty (still being written).
     public static func scan(root: URL) -> [Capture] {
         let keep = root.appendingPathComponent(keepFolder, isDirectory: true)
-        var result = files(in: root).map { Capture(url: $0.url, taken: $0.taken) }
-        result += files(in: keep).map { Capture(url: $0.url, taken: $0.taken, kept: true) }
+        var result = files(in: root).map { Capture(url: $0.url, taken: $0.taken, arrived: $0.arrived) }
+        result += files(in: keep).map { Capture(url: $0.url, taken: $0.taken, kept: true, arrived: $0.arrived) }
         for folder in folders(in: keep) {
-            result += files(in: folder).map { Capture(url: $0.url, taken: $0.taken, kept: true, project: folder.lastPathComponent) }
+            result += files(in: folder).map {
+                Capture(url: $0.url, taken: $0.taken, kept: true, project: folder.lastPathComponent, arrived: $0.arrived)
+            }
         }
         return result
     }
 
     private static let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey,
-                                                    .creationDateKey, .contentModificationDateKey]
+                                                    .creationDateKey, .contentModificationDateKey, .addedToDirectoryDateKey]
 
     private static func entries(in folder: URL) -> [(url: URL, values: URLResourceValues)] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys),
@@ -64,12 +70,12 @@ public enum CaptureRules {
         return urls.compactMap { url in (try? url.resourceValues(forKeys: keys)).map { (url, $0) } }
     }
 
-    private static func files(in folder: URL) -> [(url: URL, taken: Date)] {
+    private static func files(in folder: URL) -> [(url: URL, taken: Date, arrived: Date?)] {
         entries(in: folder).compactMap { url, values in
             guard values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) > 0,
                   isCaptureName(url.lastPathComponent),
                   let taken = values.creationDate ?? values.contentModificationDate else { return nil }
-            return (url, taken)
+            return (url, taken, values.addedToDirectoryDate)
         }
     }
 
@@ -84,11 +90,12 @@ public enum CaptureRules {
         Array(all.sorted { $0.taken != $1.taken ? $0.taken > $1.taken : $0.url.path < $1.url.path }.prefix(max(0, limit)))
     }
 
-    /// What the automatic clean-up sends to the Trash: captures in the top folder, taken more than `days` days ago.
+    /// What the automatic clean-up sends to the Trash: captures in the top folder, taken more than `days` days ago
+    /// and in that folder for as long (one put back from the Trash, moved in or released gets its days again).
     /// Kept ones never.
     public static func expired(_ all: [Capture], now: Date, days: Int) -> [Capture] {
         let limit = now.addingTimeInterval(-Double(keepDays(days)) * 86400)
-        return all.filter { !$0.kept && $0.taken < limit }
+        return all.filter { !$0.kept && max($0.taken, $0.arrived ?? $0.taken) < limit }
     }
 
     /// "최근 7일 12장": how many captures of the last `days` days there are, kept ones included.
@@ -157,9 +164,17 @@ public enum CaptureRules {
     }
 
     /// Whether `url` lies inside `root` (after links are resolved): the app moves and trashes nothing outside it.
+    /// A place that does not exist yet is judged by the nearest folder above it that does: links are only resolved
+    /// for what exists, so a new file under a `Keep/` that is a link would otherwise pass as inside.
     public static func isInside(_ url: URL, root: URL) -> Bool {
         let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        var existing = url.standardizedFileURL
+        var missing: [String] = []
+        while existing.path != "/", !FileManager.default.fileExists(atPath: existing.path) {
+            missing.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        let path = missing.reduce(existing.resolvingSymlinksInPath()) { $0.appendingPathComponent($1) }.standardizedFileURL.path
         return path.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/")
     }
 }

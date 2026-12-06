@@ -6,6 +6,8 @@
 .th.hot .im svg{filter:none}
 .th.hot .im::after{opacity:0}
 .th.hot .acts{opacity:1}
+/* Words that are not shown cannot be pressed: a press there is a press on the picture. */
+.th:not(:hover):not(.hot):not(.on) .acts{pointer-events:none}
 .shot.hot .br.tl{left:.35em;top:.35em}.shot.hot .br.tr{right:.35em;top:.35em}
 .shot.hot .br.bl{left:.35em;bottom:.35em}.shot.hot .br.brr{right:.35em;bottom:.35em}
 .th .acts span[data-act],.lab.sum[data-act]{cursor:pointer}

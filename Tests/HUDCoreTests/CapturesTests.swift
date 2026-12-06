@@ -74,6 +74,46 @@ private func cap(_ name: String, _ age: Double, kept: Bool = false, project: Str
         #expect(CaptureRules.releaseURL(root: root, file: kept, exists: none).path == "/c/로그인 오류.png")
         #expect(CaptureRules.releaseURL(root: root, file: kept) { $0.path == "/c/로그인 오류.png" }.path == "/c/로그인 오류 2.png")
     }
+    @Test func aCapturePutBackOrMovedInGetsItsDaysAgain() {
+        let old = URL(fileURLWithPath: "/c/old.png")
+        let back = Capture(url: old, taken: ago(30 * day), arrived: ago(3600))
+        let stale = Capture(url: old, taken: ago(30 * day), arrived: ago(8 * day))
+        let unknown = Capture(url: old, taken: ago(30 * day))
+        #expect(CaptureRules.expired([back], now: now, days: 7).isEmpty)
+        #expect(CaptureRules.expired([stale, unknown], now: now, days: 7).count == 2)
+        // A kept one is never taken, whenever it arrived.
+        #expect(CaptureRules.expired([Capture(url: old, taken: ago(30 * day), kept: true, arrived: ago(30 * day))], now: now, days: 7).isEmpty)
+    }
+    @Test func aMoveIntoTheFolderIsWhenItArrived() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("bridgehud-arr-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let captures = root.appendingPathComponent("Captures", isDirectory: true)
+        try fm.createDirectory(at: captures, withIntermediateDirectories: true)
+        let outside = root.appendingPathComponent("a.png")
+        try Data([1, 2, 3]).write(to: outside)
+        let created = Date().addingTimeInterval(-30 * day)
+        try fm.setAttributes([.creationDate: created], ofItemAtPath: outside.path)
+        try fm.moveItem(at: outside, to: captures.appendingPathComponent("a.png"))
+        let found = try #require(CaptureRules.scan(root: captures).first)
+        #expect(abs(found.taken.timeIntervalSince(created)) < 2)
+        #expect(CaptureRules.expired([found], now: Date(), days: 7).isEmpty)
+    }
+    @Test func aLinkedKeepFolderIsNotInside() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("bridgehud-link-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: base) }
+        let root = base.appendingPathComponent("Captures", isDirectory: true)
+        let elsewhere = base.appendingPathComponent("Elsewhere", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("Keep"), withDestinationURL: elsewhere)
+        // Neither file exists yet: a move there would go through the link and out of the folder.
+        #expect(!CaptureRules.isInside(root.appendingPathComponent("Keep/a.png"), root: root))
+        #expect(!CaptureRules.isInside(root.appendingPathComponent("Keep/P/a.png"), root: root))
+        #expect(CaptureRules.isInside(root.appendingPathComponent("Real/P/a.png"), root: root))
+        #expect(CaptureRules.isInside(root.appendingPathComponent("a.png"), root: root))
+    }
     @Test func insideTheFolderOnly() {
         let root = URL(fileURLWithPath: "/c/Captures")
         #expect(CaptureRules.isInside(URL(fileURLWithPath: "/c/Captures/a.png"), root: root))

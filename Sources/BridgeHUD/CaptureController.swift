@@ -147,8 +147,9 @@ final class CaptureController {
         tool.standardInput = FileHandle.nullDevice
         tool.standardOutput = FileHandle.nullDevice
         tool.standardError = FileHandle.nullDevice
-        tool.terminationHandler = { [weak self] _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.shot(file) } }
+        tool.terminationHandler = { [weak self] ended in
+            let status = ended.terminationStatus
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.shot(file, status: status) } }
         }
         do {
             try tool.run()
@@ -159,10 +160,11 @@ final class CaptureController {
         }
     }
 
-    private func shot(_ file: URL) {
+    private func shot(_ file: URL, status: Int32) {
         shooting = false
         guard usable(file) else {
-            Log.write("capture cancelled")
+            // Esc and a refused shot both leave no file; the tool's exit number tells them apart in the log.
+            Log.write("capture cancelled status=\(status)")
             return
         }
         Log.write("capture saved")

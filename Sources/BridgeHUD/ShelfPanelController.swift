@@ -3,10 +3,13 @@ import WebKit
 import HUDCore
 
 /// Avoids the retain cycle WKUserContentController has with its message handler.
-private final class ShelfMessageProxy: NSObject, WKScriptMessageHandler {
+private final class ShelfMessageProxy: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     weak var target: ShelfPanelController?
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { target?.handle(message.body) }
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        MainActor.assumeIsolated { target?.pageEnded() }
     }
 }
 
@@ -44,9 +47,10 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     override init() {
         super.init()
         proxy.target = self
-        drag.onEnd = { [weak self] in
-            // A drop usually leaves the keyboard with the other app: the list has done its job.
-            guard let self, self.isOpen, self.panel?.isKeyWindow != true else { return }
+        drag.onEnd = { [weak self] dropped in
+            // After a drop the list has done its job, wherever the keyboard is; a drag that was let go nowhere
+            // leaves the list open unless the keyboard went to another app meanwhile.
+            guard let self, self.isOpen, dropped || self.panel?.isKeyWindow != true else { return }
             self.close()
         }
     }
@@ -59,13 +63,19 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     /// The latest capture list; kept for a list that is opened later.
     func send(captures value: [String: Any]) {
         captures = value
-        if ready { push(["captures": value]) }
+        if ready, isOpen { push(["captures": value]) } // a closed list gets the latest when it opens
+    }
+
+    /// The page's process ended: the list is built again the next time it is opened.
+    fileprivate func pageEnded() {
+        Log.write("shelf web process ended")
+        reset()
     }
 
     /// The Log value: the record field shows its project and whether a record can be written.
     func send(log value: [String: Any]) {
         log = value
-        if ready { push(["log": value]) }
+        if ready, isOpen { push(["log": value]) }
     }
 
     /// Whether the line sent with `log.add` was saved: the field is emptied, or keeps its text.
@@ -83,6 +93,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     func reset() {
         close()
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "hud")
+        webView?.navigationDelegate = nil
         panel?.close()
         panel = nil
         webView = nil
@@ -92,7 +103,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     private func show(under button: NSStatusBarButton?, webRoot: URL) {
         if self.webRoot != webRoot { reset() }
         self.webRoot = webRoot
-        let (panel, _) = ensurePanel(webRoot: webRoot)
+        let (panel, webView) = ensurePanel(webRoot: webRoot)
         iconWindow = button?.window
         if let icon = button?.window?.frame, icon.width > 0 {
             anchor = icon
@@ -102,6 +113,13 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
         place(panel, size: panel.frame.size)
         isOpen = true
         panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(webView) // keys go to the page: Esc closes the list
+        if ready { // what changed while the list was closed
+            var patch: [String: Any] = [:]
+            if let captures { patch["captures"] = captures }
+            if let log { patch["log"] = log }
+            if !patch.isEmpty { push(patch) }
+        }
         watchClicksElsewhere()
         Log.write("shelf open")
         onOpenChange?(true)
@@ -221,6 +239,8 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
         panel.level = .popUpMenu
         panel.contentView = webView
         panel.delegate = self
+        panel.onCancel = { [weak self] in self?.close() } // Esc when the page is not there to take it
+        webView.navigationDelegate = proxy
         webView.load(URLRequest(url: URL(string: "hud://app/shelf.html")!))
         self.panel = panel
         self.webView = webView

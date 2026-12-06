@@ -526,7 +526,9 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     @objc private func statusItemPressed() {
         let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.option) == true {
+        let modifiers = event?.modifierFlags ?? []
+        // A control-click is the Mac's right click.
+        if event?.type == .rightMouseUp || modifiers.contains(.option) || modifiers.contains(.control) {
             shelf.close()
             statusItem?.menu = statusMenu
             statusItem?.button?.performClick(nil) // shows the menu and returns when it is dismissed
