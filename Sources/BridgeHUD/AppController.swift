@@ -145,6 +145,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard !change.isEmpty else { return }
         config = loaded.config
         Log.write("config reload recreate=\(change.recreateWindow) scale=\(config.scale)")
+        // The project being edited may go or stop being current, and a new scale moves the line under the field.
+        if change.projectsChanged || change.scaleChanged { editPanel.cancel() }
         if change.recreateWindow {
             closeHUD()
             alertPanel?.close() // it may serve a different web folder now
@@ -240,18 +242,25 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     /// Lays the edit field over the pressed line. When it ends, the line is saved (Enter, a click elsewhere) or left
-    /// as it was (Esc), and the keyboard goes back to the app the user was typing in.
+    /// as it was (Esc), and the keyboard goes back to the app the user was typing in. The text goes only to the
+    /// project the field was opened for: if another project is current by then, it is dropped.
     private func editLine(_ msg: [String: Any]) {
-        guard let request = EditRequest(message: msg), let hud, let carryOn, carryOn.currentProject != nil,
+        guard let request = EditRequest(message: msg), let hud, let carryOn, let project = carryOn.currentProject,
               !editPanel.isOpen else { return }
         carryOn.setEditing(true)
         editPanel.open(frame: request.screenFrame(panelFrame: hud.panel.frame), fontSize: CGFloat(request.fontPx),
                        text: carryOn.currentMemoText) { [weak self] text in
             guard let self else { return }
+            if let text, let carryOn = self.carryOn, carryOn.currentProject == project {
+                Log.write("carryon edit commit")
+                carryOn.commitMemo(text) // while editing is still on, so the page never shows the old line again
+            } else {
+                Log.write("carryon edit cancel")
+            }
             self.carryOn?.setEditing(false)
-            if let text { self.carryOn?.commitMemo(text) }
             self.hud?.releaseKeyIfHeld() // a closing edit panel hands the keyboard back to the HUD panel if it had it
         }
+        Log.write("carryon edit open")
     }
 
     /// Only a folder set by `webRoot` is watched; the bundled files never change.

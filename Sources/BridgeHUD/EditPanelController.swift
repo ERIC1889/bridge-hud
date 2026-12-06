@@ -5,6 +5,34 @@ private final class EditPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    /// The app has no main menu, so nothing else turns ⌘X ⌘C ⌘V ⌘A ⌘Z ⇧⌘Z into the Edit menu's actions. They go up
+    /// the panel's responder chain from the field editor, as the menu items would send them; any other key goes on.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let action = Self.editAction(for: event), let responder = firstResponder,
+           responder.tryToPerform(action, with: self) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    private static let undo = NSSelectorFromString("undo:") // NSWindow's, not declared in the SDK headers
+    private static let redo = NSSelectorFromString("redo:")
+
+    /// Matched on the key's characters without modifiers, so it works with a Korean input source (its keys give
+    /// the Latin letters while ⌘ is held) and with any keyboard layout.
+    private static func editAction(for event: NSEvent) -> Selector? {
+        guard event.type == .keyDown, let key = event.charactersIgnoringModifiers?.lowercased() else { return nil }
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if modifiers == [.command, .shift] { return key == "z" ? redo : nil }
+        guard modifiers == .command else { return nil }
+        switch key {
+        case "x": return #selector(NSText.cut(_:))
+        case "c": return #selector(NSText.copy(_:))
+        case "v": return #selector(NSText.paste(_:))
+        case "a": return #selector(NSText.selectAll(_:))
+        case "z": return undo
+        default: return nil
+        }
+    }
 }
 
 /// The one-line edit field laid over the carry-on line. A plain `NSTextField`, so Korean input, selection and the
@@ -44,7 +72,6 @@ final class EditPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate
             editor.insertionPointColor = Self.caretColor
             editor.selectAll(nil)
         }
-        Log.write("carryon edit open")
     }
 
     /// Ends an open edit as if Esc was pressed.
@@ -58,7 +85,6 @@ final class EditPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate
         panel.makeFirstResponder(nil) // ends editing; a letter still being composed becomes part of the text
         let text = field.stringValue
         panel.orderOut(nil)
-        Log.write(save ? "carryon edit commit" : "carryon edit cancel")
         end(save ? text : nil)
     }
 
@@ -102,6 +128,9 @@ final class EditPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+        // Set explicitly: left at its default, a clear window lets a click on a pixel with nothing drawn (right of
+        // the text, an empty line) through to the window below, which ends the edit instead of placing the caret.
+        panel.ignoresMouseEvents = false
         panel.level = .floating // set after the other properties
         panel.contentView = field
         panel.delegate = self
