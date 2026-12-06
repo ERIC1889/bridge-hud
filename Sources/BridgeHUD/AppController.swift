@@ -316,7 +316,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             alertQueue = AlertQueue()
             refreshHUD()
         } else if change.scaleChanged {
-            hud?.setScale(config.scale)
+            hud?.setScale(config.scale, icons: config.desktopIcons)
         }
         if change.tokenRingMaxChanged { pushCore() }
         if change.launchAtLoginChanged { applyLaunchAtLogin() }
@@ -394,7 +394,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         if let hud {
             hud.apply(placement: placement)
         } else {
-            let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale,
+            let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale, icons: config.desktopIcons,
                                            stateFile: Paths.stateFile(home: home))
             self.hud = hud
             hud.onMessage = { [weak self] msg in

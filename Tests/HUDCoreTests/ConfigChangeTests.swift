@@ -16,6 +16,9 @@ import Foundation
     @Test func scaleChangeIsDetectedAfterClamping() {
         #expect(ConfigChange(from: .default, to: Config(scale: 0.7)).scaleChanged)
         #expect(!ConfigChange(from: Config(scale: 1.0), to: Config(scale: 4)).scaleChanged)
+        // The room left for the desktop's icons moves the layout the same way.
+        #expect(ConfigChange(from: .default, to: Config(desktopIcons: 1)).scaleChanged)
+        #expect(!ConfigChange(from: Config(desktopIcons: 5), to: Config(desktopIcons: 9)).scaleChanged)
     }
     @Test func launchAtLoginChangeIsDetected() {
         let c = ConfigChange(from: .default, to: Config(launchAtLogin: false))

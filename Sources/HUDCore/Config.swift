@@ -58,6 +58,9 @@ public struct Config: Codable, Equatable, Sendable {
     public var captureCopy: Bool
     /// Overall HUD size factor, kept within `scaleRange`.
     public var scale: Double
+    /// How many desktop icons stand one under the other at the right edge of the screen: the HUD's right column
+    /// starts under them. 0 when there are none. Kept within `desktopIconsRange`.
+    public var desktopIcons: Int
     /// Registered projects: trimmed, no empty name or path, an empty `git` dropped, names cut to `maxProjectNameLength`,
     /// first of a name wins, at most `maxProjects`.
     public var projects: [Project]
@@ -66,10 +69,14 @@ public struct Config: Codable, Equatable, Sendable {
     public static let maxProjectNameLength = 40
     public static let defaultScale: Double = 0.75
     public static let scaleRange: ClosedRange<Double> = 0.7...1.0
+    public static let defaultDesktopIcons = 3
+    public static let desktopIconsRange = 0...5
 
     public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil,
                 scale: Double = Config.defaultScale, projects: [Project] = [], fixtureFeed: String? = nil,
-                hotkey: String? = nil, notionPage: String? = nil, captureKeepDays: Int? = nil, captureCopy: Bool = true) {
+                hotkey: String? = nil, notionPage: String? = nil, captureKeepDays: Int? = nil, captureCopy: Bool = true,
+                desktopIcons: Int = Config.defaultDesktopIcons) {
+        self.desktopIcons = Config.clampIcons(desktopIcons)
         self.captureKeepDays = captureKeepDays
         self.captureCopy = captureCopy
         self.fixtureFeed = fixtureFeed
@@ -84,7 +91,11 @@ public struct Config: Codable, Equatable, Sendable {
 
     public static let `default` = Config()
 
-    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed, hotkey, notionPage, captureKeepDays, captureCopy }
+    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed, hotkey, notionPage, captureKeepDays, captureCopy, desktopIcons }
+
+    private static func clampIcons(_ n: Int) -> Int {
+        min(desktopIconsRange.upperBound, max(desktopIconsRange.lowerBound, n))
+    }
 
     private static func clampScale(_ v: Double) -> Double {
         min(scaleRange.upperBound, max(scaleRange.lowerBound, v))
@@ -126,6 +137,7 @@ public struct Config: Codable, Equatable, Sendable {
         captureKeepDays = (try? c.decodeIfPresent(Int.self, forKey: .captureKeepDays)) ?? nil
         captureCopy = ((try? c.decodeIfPresent(Bool.self, forKey: .captureCopy)) ?? nil) ?? true
         scale = Config.clampScale(try c.decodeIfPresent(Double.self, forKey: .scale) ?? Config.defaultScale)
+        desktopIcons = Config.clampIcons(((try? c.decodeIfPresent(Int.self, forKey: .desktopIcons)) ?? nil) ?? Config.defaultDesktopIcons)
         let entries = (try? c.decodeIfPresent([LossyProject].self, forKey: .projects)) ?? nil
         projects = Config.cleanProjects((entries ?? []).compactMap(\.project))
     }

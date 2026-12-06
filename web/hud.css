@@ -1,7 +1,5 @@
-/* --icons: the strip at the right edge left to the desktop's icons (one column of them, with their names).
-   --right: how far the right column stands from the right edge: its own margin, or that strip if it is wider.
-   The strip is in points, not em: Finder's icons do not shrink with the HUD. */
-:root { --top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; --icons: 132px; --right: max(4.5em, var(--icons)); }
+/* --top: where the layout starts; --right-top: where the right column starts (under the desktop's icons). */
+:root { --top: 0px; --right-top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body.standalone { background: #030712; }
 
@@ -121,7 +119,7 @@ body.standalone { background: #030712; }
 .ent.none{opacity:.7}
 .logfoot{display:flex;align-items:center;gap:.9em;margin-top:1em}
 /* the widget shows how the text starts: five lines, the last one fading out */
-.debrief .dtext{font-size:1.04em;font-weight:300;line-height:1.5;color:#fff;margin:.5em 0 .45em;height:7.5em;overflow:hidden;
+.debrief .dtext{font-size:1.04em;font-weight:300;line-height:1.5;color:#fff;margin:.5em 0 .45em;height:4.9em;overflow:hidden;
   -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 .debrief .dtext.none{opacity:.7}
 .debrief .dtext.none,.debrief .dtext.busy{-webkit-mask-image:none;mask-image:none}
@@ -141,7 +139,7 @@ body.standalone { background: #030712; }
 .debrief .dbtn .lab{margin-left:auto}
 [data-widget=log] .sum[data-act],.debrief .dtext[data-act]{cursor:pointer}
 /* the reader: the whole text, in the free middle of the screen, on the one dark plate a long text needs */
-.reader{left:45em;right:calc(var(--right) + 29.5em);top:calc(var(--top) + 1.7em);max-width:54em;min-width:16em;z-index:5;
+.reader{left:45em;right:34em;top:calc(var(--top) + 1.7em);max-width:54em;min-width:16em;z-index:5;
   max-height:calc(100vh - var(--top) - var(--safe-bottom) - 3.4em);display:flex;flex-direction:column;
   padding:1.3em 1.7em 1.2em;background:rgba(4,10,24,.82)}
 .reader[hidden]{display:none}
@@ -207,6 +205,7 @@ body.standalone { background: #030712; }
 
 /* folding: columns flow; main.js sets each unit's height from its visible content */
 .col{position:absolute;left:0;right:0;top:var(--top);pointer-events:none}
+.col.right{top:var(--right-top)}
 .col .hud{pointer-events:auto}
 .unit{position:relative;transition:height .3s ease}
 .no-anim .unit{transition:none}
@@ -234,7 +233,7 @@ body.standalone { background: #030712; }
 .folded [data-widget=debrief]>:not(.br):not(.row){display:none}
 .folded [data-widget=today]{left:4em !important;top:0 !important}
 .folded [data-widget=today]>.btns{margin-top:.6em !important}
-.folded [data-label]{right:var(--right) !important;top:0 !important}
+.folded [data-label]{right:4.5em !important;top:0 !important}
 
 /* alert panel (alert.html only): the one dark plate, a small core and its status line */
 .alert{font-size:12px;background:rgba(5,11,26,.9);border:1px solid rgba(150,195,255,.38);border-radius:.9em}

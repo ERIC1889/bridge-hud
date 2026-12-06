@@ -3,6 +3,7 @@ import Foundation
 /// What a reloaded config file means for the running app.
 public struct ConfigChange: Equatable, Sendable {
     public var recreateWindow: Bool
+    /// The size changed, or the room left for the desktop's icons: both move the layout.
     public var scaleChanged: Bool
     public var launchAtLoginChanged: Bool
     public var tokenRingMaxChanged: Bool
@@ -32,7 +33,7 @@ public struct ConfigChange: Equatable, Sendable {
 
     public init(from old: Config, to new: Config) {
         self.init(recreateWindow: old.webRoot != new.webRoot,
-                  scaleChanged: old.scale != new.scale,
+                  scaleChanged: old.scale != new.scale || old.desktopIcons != new.desktopIcons,
                   launchAtLoginChanged: old.launchAtLogin != new.launchAtLogin,
                   tokenRingMaxChanged: old.tokenRingMax != new.tokenRingMax,
                   projectsChanged: old.projects != new.projects,

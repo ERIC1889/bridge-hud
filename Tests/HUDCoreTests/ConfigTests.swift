@@ -32,6 +32,16 @@ import Foundation
         #expect(scale(#"{"scale": 3}"#) == 1.0)
         #expect(Config(scale: 5).scale == 1.0)
     }
+    @Test func theDesktopIconCountDefaultsToThreeAndIsClamped() {
+        func icons(_ json: String?) -> Int { Config.load(from: json.map { Data($0.utf8) }).config.desktopIcons }
+        #expect(icons(nil) == 3 && icons("{}") == 3)
+        #expect(icons(#"{"desktopIcons": 0}"#) == 0)
+        #expect(icons(#"{"desktopIcons": 4}"#) == 4)
+        #expect(icons(#"{"desktopIcons": 40}"#) == 5)
+        #expect(icons(#"{"desktopIcons": -2}"#) == 0)
+        #expect(icons(#"{"desktopIcons": "many"}"#) == 3)
+        #expect(Config(desktopIcons: 9).desktopIcons == 5)
+    }
     @Test func badProjectEntriesAreSkipped() {
         let json = #"{"scale":0.8,"projects":[{"name":" Example / 백엔드 ","path":"~/dev/example"},{"name":"","path":"/x"},{"name":"A","path":"  "},{"name":"Example / 백엔드","path":"/other"},{"name":7,"path":"/y"},"junk"]}"#
         let loaded = Config.load(from: Data(json.utf8))

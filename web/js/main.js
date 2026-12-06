@@ -35,9 +35,10 @@ function applyLayout() {
   root.setProperty('--safe-bottom', safeBottom + 'px');
   root.setProperty('--safe-left', safeLeft + 'px');
   root.setProperty('--safe-right', safeRight + 'px');
-  const { fontPx, top } = layoutMetrics(window.innerWidth, window.innerHeight,
-    { top: safeTop, bottom: safeBottom }, state.env.scale ?? DEFAULT_SCALE);
+  const { fontPx, top, rightTop } = layoutMetrics(window.innerWidth, window.innerHeight,
+    { top: safeTop, bottom: safeBottom }, state.env.scale ?? DEFAULT_SCALE, state.env.iconRows ?? 0);
   root.setProperty('--top', top + 'px');
+  root.setProperty('--right-top', rightTop + 'px');
   scene.style.fontSize = fontPx + 'px';
 }
 

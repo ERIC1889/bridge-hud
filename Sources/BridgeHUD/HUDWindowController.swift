@@ -35,6 +35,8 @@ final class HUDWindowController: NSObject {
     private let webView: WKWebView
     private var placement: HUDPlacement
     private var scale: Double
+    /// How many desktop icons the right column starts under.
+    private var icons: Int
     private let stateFile: URL
     /// Names of the folded units, as remembered in the state file.
     private(set) var folded: [String]
@@ -59,7 +61,8 @@ final class HUDWindowController: NSObject {
         return (webView.value(forKey: key) as? NSNumber)?.int32Value ?? 0
     }
 
-    init(placement: HUDPlacement, webRoot: URL, scale: Double, stateFile: URL) {
+    init(placement: HUDPlacement, webRoot: URL, scale: Double, icons: Int, stateFile: URL) {
+        self.icons = icons
         self.placement = placement
         self.scale = scale
         self.stateFile = stateFile
@@ -130,9 +133,10 @@ final class HUDWindowController: NSObject {
         if changed { sendEnv() }
     }
 
-    func setScale(_ newScale: Double) {
-        guard newScale != scale else { return }
+    func setScale(_ newScale: Double, icons newIcons: Int) {
+        guard newScale != scale || newIcons != icons else { return }
         scale = newScale
+        icons = newIcons
         sendEnv()
     }
 
@@ -310,7 +314,7 @@ final class HUDWindowController: NSObject {
         send(["env": [
             "safeTop": placement.safeTop, "safeBottom": placement.safeBottom,
             "safeLeft": placement.safeLeft, "safeRight": placement.safeRight,
-            "scale": scale,
+            "scale": scale, "iconRows": icons,
         ]])
     }
 }
