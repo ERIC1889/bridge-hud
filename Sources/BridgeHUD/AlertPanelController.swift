@@ -17,10 +17,19 @@ private final class AlertPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-private final class AlertMessageProxy: NSObject, WKScriptMessageHandler {
+private final class AlertMessageProxy: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     weak var target: AlertPanelController?
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { target?.handle(message.body) }
+    }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+        MainActor.assumeIsolated { target?.pageFailed() }
+    }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) {
+        MainActor.assumeIsolated { target?.pageFailed() }
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        MainActor.assumeIsolated { target?.pageFailed() }
     }
 }
 
@@ -41,6 +50,8 @@ final class AlertPanelController {
     private var pending: AlertRequest?
     private var onDone: (() -> Void)?
     private var timer: Timer?
+    private var watchdog: Timer?
+    private static let readySeconds: TimeInterval = 2
     private var generation = 0
 
     init(webRoot: URL) { self.webRoot = webRoot }
@@ -53,13 +64,34 @@ final class AlertPanelController {
     func show(_ r: AlertRequest, onDone: @escaping () -> Void) {
         self.onDone = onDone
         ensureWindow()
-        if pageReady { present(r) } else { pending = r }
+        if pageReady { present(r); return }
+        pending = r
+        watchdog?.invalidate()
+        let t = Timer(timeInterval: Self.readySeconds, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pageFailed() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        watchdog = t
+    }
+
+    /// The page never became ready, failed to load or died: drop the window (the next alert builds a new one),
+    /// and still tell the caller this alert is over so the queue moves on.
+    fileprivate func pageFailed() {
+        guard panel != nil, onDone != nil else { return }
+        Log.write("alert page failed")
+        let done = onDone
+        close()
+        done?()
     }
 
     func close() {
         timer?.invalidate()
         timer = nil
+        watchdog?.invalidate()
+        watchdog = nil
         generation += 1
+        pageReady = false
+        webView?.navigationDelegate = nil
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "hud")
         panel?.orderOut(nil)
         panel?.close()
@@ -72,6 +104,8 @@ final class AlertPanelController {
     fileprivate func handle(_ body: Any) {
         guard let msg = body as? [String: Any], msg["type"] as? String == "ready" else { return }
         pageReady = true
+        watchdog?.invalidate()
+        watchdog = nil
         if let r = pending { pending = nil; present(r) }
     }
 
@@ -84,6 +118,7 @@ final class AlertPanelController {
         web.autoresizingMask = [.width, .height]
         web.onClick = { [weak self] in self?.finish() }
         proxy.target = self
+        web.navigationDelegate = proxy
         config.userContentController.add(proxy, name: "hud")
 
         let panel = AlertPanel(contentRect: NSRect(origin: .zero, size: Self.size),
