@@ -8,10 +8,24 @@ private final class EditPanel: NSPanel {
 
     /// The app has no main menu, so nothing else turns ⌘X ⌘C ⌘V ⌘A ⌘Z ⇧⌘Z into the Edit menu's actions. They go up
     /// the panel's responder chain from the field editor, as the menu items would send them; any other key goes on.
+    /// One that is not valid now beeps, as a disabled menu item's shortcut does, and is not passed on either.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let action = Self.editAction(for: event), let responder = firstResponder,
-           responder.tryToPerform(action, with: self) { return true }
-        return super.performKeyEquivalent(with: event)
+        guard let action = Self.editAction(for: event) else { return super.performKeyEquivalent(with: event) }
+        if !performIfValid(action) { NSSound.beep() }
+        return true
+    }
+
+    /// Sends `action` to the responder in this panel's chain that would get it, but only if that responder says it
+    /// is valid now, the check an Edit menu item gets before it acts. Without it ⌘C or ⌘X with nothing selected
+    /// would write an empty selection to the clipboard and so empty it.
+    private func performIfValid(_ action: Selector) -> Bool {
+        var next = firstResponder
+        while let responder = next, !responder.responds(to: action) { next = responder.nextResponder }
+        guard let target = next else { return false }
+        let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
+        let valid = (target as? NSMenuItemValidation)?.validateMenuItem(item)
+            ?? (target as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item) ?? true
+        return valid && NSApp.sendAction(action, to: target, from: self)
     }
 
     private static let undo = NSSelectorFromString("undo:") // NSWindow's, not declared in the SDK headers
