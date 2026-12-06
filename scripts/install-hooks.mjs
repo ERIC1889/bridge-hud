@@ -19,8 +19,8 @@ export function hookEntry(event, command) {
   return event === 'PreToolUse' ? { matcher: 'AskUserQuestion', ...entry } : entry;
 }
 
-const isOurs = (entry) => Array.isArray(entry?.hooks)
-  && entry.hooks.some((h) => typeof h?.command === 'string' && h.command.includes(MARK));
+const isOurHook = (h) => typeof h?.command === 'string' && h.command.includes(MARK);
+const isOurs = (entry) => Array.isArray(entry?.hooks) && entry.hooks.some(isOurHook);
 
 // True when adding or removing our entries cannot reshape anything: `hooks` is absent or a plain
 // object, and each of our event keys is absent or an array.
@@ -53,7 +53,13 @@ export function removeHooks(settings) {
     for (const event of Object.keys(out.hooks)) {
       const list = out.hooks[event];
       if (!Array.isArray(list) || !list.some(isOurs)) continue;
-      const rest = list.filter((e) => !isOurs(e));
+      // Only our hook objects go; an entry the user also put other hooks in keeps them.
+      const rest = [];
+      for (const entry of list) {
+        if (!isOurs(entry)) { rest.push(entry); continue; }
+        const hooks = entry.hooks.filter((h) => !isOurHook(h));
+        if (hooks.length) rest.push({ ...entry, hooks });
+      }
       removed.push(event);
       if (rest.length) out.hooks[event] = rest; else delete out.hooks[event];
     }
@@ -71,6 +77,7 @@ const USAGE = 'usage: install-hooks.mjs --dry-run | --apply | --remove [--settin
 const BAD_SHAPE = 'settings 파일의 hooks 항목이 예상과 다른 모양이라서 아무것도 바꾸지 않았습니다.';
 const WRITE_FAILED = '저장하지 못했습니다. 원래 파일은 그대로입니다.';
 const NOT_JSON = 'settings 파일이 JSON 객체가 아니라서 아무것도 바꾸지 않았습니다.';
+const CHANGED = 'settings 파일이 그 사이에 바뀌어서 아무것도 바꾸지 않았습니다. 다시 실행해 주세요.';
 
 function detectIndent(text) {
   const m = /^([ \t]+)\S/m.exec(text);
@@ -82,21 +89,28 @@ function stamp(d = new Date()) {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-function load(file) {
-  let text = null;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (text === null) return { settings: {}, text: null, indent: 2 };
+// The file's bytes, or null when it does not exist.
+function readBytes(file) {
+  try { return fs.readFileSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; return null; }
+}
+
+export function load(file) {
+  const bytes = readBytes(file);
+  if (bytes === null) return { settings: {}, text: null, bytes: null, indent: 2 };
+  const text = bytes.toString('utf8');
   let settings;
   try { settings = JSON.parse(text); } catch { return null; }
   if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) return null;
-  return { settings, text, indent: detectIndent(text) };
+  return { settings, text, bytes, indent: detectIndent(text) };
 }
 
-function save(file, loaded, next) {
+// Throws an error with code 'CHANGED' (and writes nothing) when the file no longer holds what `loaded` read.
+export function save(file, loaded, next) {
   const real = fs.existsSync(file) ? fs.realpathSync(file) : file; // write next to the real target
   const mode = loaded.text === null ? 0o600 : fs.statSync(real).mode & 0o7777;
   const body = JSON.stringify(next, null, loaded.indent) + (loaded.text === null || loaded.text.endsWith('\n') ? '\n' : '');
   const tmp = `${real}.bridge-hud-tmp-${process.pid}`;
+  let backup = null;
   try {
     fs.writeFileSync(tmp, body, { mode });
     fs.chmodSync(tmp, mode); // the umask may have narrowed it
@@ -105,15 +119,24 @@ function save(file, loaded, next) {
     if (loaded.text !== null) {
       // Same-second backups get a -2, -3 ... suffix instead of overwriting each other.
       for (let n = 1; ; n++) {
+        const name = `${file}.bridge-hud-backup-${stamp()}${n > 1 ? `-${n}` : ''}`;
         try {
-          fs.copyFileSync(file, `${file}.bridge-hud-backup-${stamp()}${n > 1 ? `-${n}` : ''}`, fs.constants.COPYFILE_EXCL);
+          fs.copyFileSync(file, name, fs.constants.COPYFILE_EXCL);
+          backup = name;
           break;
         } catch (e) { if (e.code !== 'EEXIST') throw e; }
       }
     }
+    // Claude Code may have saved the file since we read it: then our version would undo its change.
+    const now = readBytes(file);
+    if (loaded.bytes === null ? now !== null : now === null || !now.equals(loaded.bytes)) {
+      throw Object.assign(new Error('settings file changed'), { code: 'CHANGED' });
+    }
     fs.renameSync(tmp, real);
   } catch (e) {
     try { fs.rmSync(tmp, { force: true }); } catch { /* nothing more to do */ }
+    // Nothing was changed, so the backup made a moment ago is not needed.
+    if (e.code === 'CHANGED' && backup) { try { fs.rmSync(backup, { force: true }); } catch { /* left over */ } }
     throw e;
   }
 }
@@ -127,7 +150,7 @@ export function parseArgs(argv) {
 }
 
 function trySave(file, loaded, next) {
-  try { save(file, loaded, next); return true; } catch { console.error(WRITE_FAILED); return false; }
+  try { save(file, loaded, next); return true; } catch (e) { console.error(e?.code === 'CHANGED' ? CHANGED : WRITE_FAILED); return false; }
 }
 
 function main(argv) {

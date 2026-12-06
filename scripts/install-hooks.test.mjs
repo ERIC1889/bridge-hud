@@ -51,3 +51,46 @@ test('argument parsing: --settings needs a path', () => {
   assert.ok(parseArgs(['--settings', '--apply']).error);
   assert.ok(parseArgs(['--settings', '/p']).error);
 });
+
+test('remove takes out only our hooks; an entry keeps the other hooks it holds', () => {
+  const ours = hookEntry('Stop', cmd).hooks[0];
+  const other = { type: 'command', command: 'node a.js' };
+  const { settings, removed } = removeHooks({ model: 'opus', hooks: {
+    Stop: [{ matcher: '', hooks: [other, ours] }],
+    Notification: [{ hooks: [ours] }, { hooks: [{ type: 'command', command: 'say hi' }] }],
+    SessionEnd: [{ hooks: [ours] }],
+  } });
+  assert.deepEqual(settings, { model: 'opus', hooks: {
+    Stop: [{ matcher: '', hooks: [other] }],
+    Notification: [{ hooks: [{ type: 'command', command: 'say hi' }] }],
+  } });
+  assert.deepEqual(removed, ['SessionEnd', 'Notification', 'Stop']);
+});
+
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { load, save } from './install-hooks.mjs';
+function withTempFile(text, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-hud-hooks-test-'));
+  try { const file = path.join(dir, 'settings.json'); fs.writeFileSync(file, text, { mode: 0o640 }); fn(file, dir); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+test('save writes the new settings next to a backup and keeps the mode', () => {
+  withTempFile('{\n  "model": "opus"\n}\n', (file, dir) => {
+    const loaded = load(file);
+    save(file, loaded, mergeHooks(loaded.settings, cmd).settings);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).hooks), EVENTS);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o640);
+    const backups = fs.readdirSync(dir).filter((f) => f.includes('.bridge-hud-backup-'));
+    assert.equal(backups.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, backups[0]), 'utf8'), '{\n  "model": "opus"\n}\n');
+  });
+});
+test('nothing is written when the file changed after it was read', () => {
+  withTempFile('{"model":"opus"}\n', (file, dir) => {
+    const loaded = load(file);
+    fs.writeFileSync(file, '{"model":"sonnet"}\n'); // Claude Code saves its settings meanwhile
+    assert.throws(() => save(file, loaded, mergeHooks(loaded.settings, cmd).settings), { code: 'CHANGED' });
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"model":"sonnet"}\n');
+    assert.deepEqual(fs.readdirSync(dir), ['settings.json']); // no backup and no temporary file left
+  });
+});
