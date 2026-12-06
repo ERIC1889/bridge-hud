@@ -1,4 +1,4 @@
-import { esc, formatElapsed } from '../format.js';
+import { formatElapsed } from '../format.js';
 
 export const PHASE_LABEL = {
   idle: '대기',
@@ -59,15 +59,20 @@ export function render(el, data, now = Date.now()) {
     const st = el.querySelector('.st'); if (st) st.style.opacity = '';
   }
   el.className = v.cls;
+  // The label is built once; afterwards only its texts change, so the title keeps its node (a click is never
+  // lost to a rebuild) and the attention blink keeps running on the status line.
   const labelEl = el.querySelector('[data-label]');
-  const labelHtml = '<div class="lab">Claude</div>'
-    + '<div class="st">' + esc(v.status) + '</div>'
-    + '<div class="el num">' + v.elapsed + '</div>'
-    + '<div class="pj">' + esc(v.project) + '</div>'
-    + '<div class="cnt">' + esc(v.count) + '</div>'
-    + '<div class="lab tk">' + esc(v.tokens) + '</div>';
-  if (labelEl._html !== labelHtml) { // an unchanged label keeps its nodes (and the blink running on them)
-    labelEl._html = labelHtml;
-    labelEl.innerHTML = labelHtml;
-  }
+  if (!labelEl.querySelector('.st')) labelEl.innerHTML = LABEL;
+  setText(labelEl.querySelector('.st'), v.status);
+  setText(labelEl.querySelector('.el'), v.elapsed);
+  setText(labelEl.querySelector('.pj'), v.project);
+  setText(labelEl.querySelector('.cnt'), v.count);
+  setText(labelEl.querySelector('.tk'), v.tokens);
+}
+
+const LABEL = '<div class="lab">Claude</div><div class="st"></div><div class="el num"></div>'
+  + '<div class="pj"></div><div class="cnt"></div><div class="lab tk"></div>';
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
 }

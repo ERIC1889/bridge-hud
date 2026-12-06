@@ -40,10 +40,13 @@ function applyLayout() {
 }
 
 // --- widgets ----------------------------------------------------------
+// The tag sits in the title: it is added only when missing (a render that rebuilt the markup took it away),
+// so the once-a-second renders leave the title's nodes alone.
 function markSample(el, isSample) {
   el.toggleAttribute('data-sample', isSample);
-  el.querySelector('.sample-tag')?.remove();
-  if (!isSample) return;
+  const old = el.querySelector('.sample-tag');
+  if (!isSample) { old?.remove(); return; }
+  if (old) return;
   const tag = document.createElement('span');
   tag.className = 'sample-tag';
   tag.textContent = '예시';
@@ -146,8 +149,9 @@ function stopTyping() {
 
 // --- clock ------------------------------------------------------------
 function clockStep() {
-  renderWidget('fixture');
-  if (state.core.phase === 'working') renderWidget('core'); // only the working core has a clock
+  renderWidget('fixture'); // a folded fixture is skipped there
+  // Only the working core has a clock, and it stands still while the core is folded (it catches up on unfolding).
+  if (state.core.phase === 'working' && !folds.includes('core')) renderWidget('core');
 }
 function startTimers() {
   if (clockTimer === null) clockTimer = setInterval(clockStep, 1000);
