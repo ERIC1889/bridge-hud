@@ -23,6 +23,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var scanTimer: Timer?
     private var pruneTimer: Timer?
     private var carryOn: CarryOnController?
+    private var schedule: ScheduleController?
     private let editPanel = EditPanelController()
 
     func start() {
@@ -41,6 +42,11 @@ final class AppController: NSObject, NSApplicationDelegate {
         let carryOn = CarryOnController(home: home) { [weak self] value in self?.hud?.sendIfChanged("carryon", value) }
         carryOn.setProjects(config.projects)
         self.carryOn = carryOn
+        let schedule = ScheduleController(memoCount: { [weak carryOn] in carryOn?.memoCount ?? 0 }) { [weak self] key, value in
+            self?.hud?.sendIfChanged(key, value)
+        }
+        self.schedule = schedule
+        carryOn.onMemosChanged = { [weak schedule] in schedule?.memosChanged() }
         refreshHUD()
         startHookListener()
         applyLaunchAtLogin()
@@ -189,6 +195,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         monitor = nil
         setScanning(false)
         carryOn?.setVisible(false)
+        schedule?.setVisible(false)
         webWatcher?.stop()
         webWatcher = nil
     }
@@ -241,7 +248,7 @@ final class AppController: NSObject, NSApplicationDelegate {
                 case "fold":
                     self.updateCarryOnVisible()
                 default:
-                    self.carryOn?.handle(msg)
+                    if self.carryOn?.handle(msg) != true { self.schedule?.handle(msg) }
                 }
             }
             watchWebRoot()
@@ -286,6 +293,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             hud.mouseTracker.isEnabled = visible
             self?.setScanning(visible)
             self?.updateCarryOnVisible()
+            self?.schedule?.setVisible(visible)
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
         hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }
@@ -295,12 +303,14 @@ final class AppController: NSObject, NSApplicationDelegate {
             if !monitor.isVisible { hud.call("window.hud && window.hud.setVisible(false)") }
             self.pushCore() // a new page starts without the session state
             self.carryOn?.pageReady()
+            self.schedule?.pageReady()
             // Every new or reloaded page: after a crash it runs in a new web process, and measure-cpu.sh reads the last line.
             Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
         }
         monitor.start()
         setScanning(monitor.isVisible)
         updateCarryOnVisible()
+        schedule?.setVisible(monitor.isVisible)
     }
 
     /// Git is read only while the carry-on panel can be seen: the HUD visible and the panel not folded (spec 4.9).

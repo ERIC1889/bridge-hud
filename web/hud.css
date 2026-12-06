@@ -28,6 +28,12 @@ body.standalone { background: #030712; }
 .ev{display:flex;gap:1em;align-items:baseline;font-size:1.22em;font-weight:400;margin-top:.28em}
 .ev b{font-weight:300;min-width:3.6em;color:#fff}
 .ev.far{opacity:.55}
+.ev b{white-space:nowrap}
+/* A long title ends in "…"; the padding leaves room for the glow inside the clipped box. */
+.ev .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.5em .6em;margin:-.5em -.6em}
+.ev.note{opacity:.7}
+.ev.ask{font-size:1em;margin-top:.7em}
+[data-widget=today]{width:19em}
 .vs{font-size:2.5em;font-weight:200;letter-spacing:.04em;line-height:1.1;color:#fff}
 .vs i{font-style:normal;font-size:.55em;opacity:.7;margin:0 .15em}
 .cd{font-size:1.2em;font-weight:400;color:var(--amb)}

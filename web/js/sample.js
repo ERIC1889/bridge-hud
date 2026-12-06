@@ -6,14 +6,13 @@ const now = Date.now();
 export const SAMPLE = {
   env: { safeTop: 39, safeBottom: 83, safeLeft: 0, safeRight: 0, scale: DEFAULT_SCALE },
   briefing: { text: '좋은 오후입니다. 오늘 일정은 두 건, 이어서 할 일은 한 건입니다.', delayMs: 500 },
-  dial: { hours: 12, minutes: 10, day: '02', weekday: 'WEDNESDAY' },
+  dial: { hours: 12, minutes: 10, day: '02', weekday: 'WEDNESDAY', arcs: [{ start: 840, end: 900 }, { start: 990, end: 1050 }] },
   today: {
     events: [
       { time: '14:00', title: '워크숍' },
       { time: '16:30', title: '주간 회의' },
       { time: '내일 10:00', title: '발표 준비', far: true },
     ],
-    buttons: ['작업 시작', '빠른 메모'],
   },
   carryon: {
     state: 'ok',

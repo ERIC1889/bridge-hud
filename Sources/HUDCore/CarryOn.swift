@@ -93,6 +93,11 @@ public enum CarryOnStore {
         return projects.first
     }
 
+    /// How many registered projects have a line written.
+    public static func memoCount(_ data: CarryOnData, projects: [Project]) -> Int {
+        projects.filter { !(data.memos[$0.name]?.text ?? "").isEmpty }.count
+    }
+
     public static func nextProject(after name: String?, projects: [Project]) -> Project? {
         guard !projects.isEmpty else { return nil }
         guard let name, let i = projects.firstIndex(where: { $0.name == name }) else { return projects[0] }

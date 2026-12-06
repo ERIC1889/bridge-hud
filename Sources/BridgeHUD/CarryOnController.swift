@@ -43,6 +43,10 @@ final class CarryOnController {
 
     var currentProject: Project? { CarryOnStore.currentProject(data, projects: projects) }
 
+    /// Registered projects with a line written; `onMemosChanged` is called when this may have changed.
+    var memoCount: Int { CarryOnStore.memoCount(data, projects: projects) }
+    var onMemosChanged: (() -> Void)?
+
     var currentMemoText: String {
         guard let project = currentProject else { return "" }
         return data.memos[project.name]?.text ?? ""
@@ -55,6 +59,7 @@ final class CarryOnController {
         if currentProject != before { repo = nil }
         push()
         readGit()
+        onMemosChanged?()
     }
 
     /// Git is read only while the HUD can be seen: at once, then every 30 s.
@@ -104,6 +109,7 @@ final class CarryOnController {
         data = next
         if save() { Log.write("carryon memo saved len=\(data.memos[project.name]?.text.count ?? 0)") }
         push()
+        onMemosChanged?()
     }
 
     // MARK: actions

@@ -72,7 +72,11 @@ function renderWidget(key) {
   const unit = el.closest('[data-fold]');
   // A folded unit draws only if its folded row shows live text; the parts it hides are not displayed, so they
   // measure empty and are not reported as places to click (hit.js).
-  if (unit.classList.contains('folded') && !rendersWhileFolded(key)) return;
+  // Its 예시 mark still follows the data: the folded title shows it.
+  if (unit.classList.contains('folded') && !rendersWhileFolded(key)) {
+    markSample(el, !received.has(key));
+    return;
+  }
   WIDGETS[key].render(el, state[key], Date.now());
   markSample(el, !received.has(key));
   markTitle(unit);
@@ -197,7 +201,7 @@ onBoot(() => {
 
 window.addEventListener('resize', applyLayout);
 
-// Clicking a title folds its unit; clicking the AI core ring tells the app.
+// Clicking a title folds its unit; the carry-on actions, the calendar button and the AI core ring tell the app.
 scene.addEventListener('click', (e) => {
   const title = e.target.closest('.fold-title');
   if (title) {
@@ -218,6 +222,10 @@ scene.addEventListener('click', (e) => {
     } else if (kind === 'open') {
       post({ type: 'carryon.open' });
     }
+    return;
+  }
+  if (e.target.closest('[data-widget="today"] [data-act="calendar"]')) {
+    post({ type: 'calendar.allow' });
     return;
   }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });

@@ -11,6 +11,7 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSUIElement</key><true/>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>오늘과 내일 일정을 HUD의 링과 목록에 보여줍니다. 일정은 이 맥 밖으로 나가지 않습니다.</string>
     <key>NSDesktopFolderUsageDescription</key><string>HUD 화면 파일과, 등록한 프로젝트 폴더의 git 정보를 읽습니다.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>등록한 프로젝트 폴더의 git 정보를 읽습니다.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>등록한 프로젝트 폴더의 git 정보를 읽습니다.</string>

@@ -196,7 +196,7 @@ final class HUDWindowController: NSObject {
 
     /// Messages sent by a click inside the HUD that leaves nothing to type into.
     /// `carryon.edit` is not one: the edit panel takes the keyboard and gives it back when it closes.
-    private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open"]
+    private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open", "calendar.allow"]
 
     /// How long after a button is released in the HUD the keyboard is handed back, whatever message the press sent.
     private static let releaseAfterMouseUp: TimeInterval = 0.25
