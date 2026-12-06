@@ -33,10 +33,11 @@ test('where the desktop icons at the right edge end', () => {
   assert.equal(iconsBottom(1), 130);
   assert.equal(iconsBottom(3), 352);
 });
-test('the right column starts under the icons', () => {
-  const m = layoutMetrics(1710, 1107, screen, 0.75, 3);
+test('the right column starts under the icons, with some air', () => {
+  assert.equal(ICON_GAP_PX, 44);
+  const m = layoutMetrics(1710, 1107, screen, 0.75, 2);
   assert.ok(Math.abs(m.fontPx - 12.825) < 1e-9);
-  assert.equal(m.rightTop, 352 + ICON_GAP_PX);
+  assert.equal(m.rightTop, 241 + ICON_GAP_PX);
   // one icon ends above the layout: the column starts with the left one
   const one = layoutMetrics(1710, 1107, screen, 0.75, 1);
   assert.ok(Math.abs(one.rightTop - (one.top + 1.7 * one.fontPx)) < 1e-9);

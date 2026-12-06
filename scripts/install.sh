@@ -20,6 +20,14 @@ mkdir -p "$HOME/Applications"
 rm -rf "$DEST"
 cp -R "$ROOT/build/BridgeHUD.app" "$DEST"
 
+# An ad-hoc signed build is a new app to macOS every time. The permission to record the screen that was given
+# to the build before stays in System Settings, switched on, but no longer counts, and switching it again
+# often does nothing. Forgetting it lets macOS ask afresh at the next capture. With an Apple Development
+# identity the app stays the same app and the permissions stay.
+if codesign -dv "$DEST" 2>&1 | grep -q '^Signature=adhoc'; then
+    tccutil reset ScreenCapture local.bridgehud.app >/dev/null 2>&1 || true
+fi
+
 CONF_DIR="$HOME/.config/bridge-hud"
 CONF="$CONF_DIR/config.json"
 if [ ! -f "$CONF" ]; then

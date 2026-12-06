@@ -154,7 +154,9 @@ final class CaptureController {
         do {
             try tool.run()
             shooting = true
-            Log.write("capture shoot")
+            // Without the Mac's permission to record the screen the tool ends at once with nothing saved.
+            // Asking whether it is there shows no dialog.
+            Log.write("capture shoot access=\(CGPreflightScreenCaptureAccess() ? 1 : 0)")
         } catch {
             Log.write("capture shoot failed")
         }

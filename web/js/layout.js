@@ -3,7 +3,7 @@
 // starts COLUMN_START_EM lower and is RIGHT_HEIGHT_EM tall with four records in the Log, so it is no taller.
 export const DESIGN_HEIGHT_EM = 54;
 // The right column, from its first title down to its last element, with four records in the Log.
-export const RIGHT_HEIGHT_EM = 50.5;
+export const RIGHT_HEIGHT_EM = 51; // 49.9 measured, and a little air above the Dock
 // How far under the top of the layout a column's first title stands.
 export const COLUMN_START_EM = 1.7;
 
@@ -21,7 +21,7 @@ export function iconsBottom(rows) {
   return rows > 0 ? 130 + 111 * (rows - 1) : 0;
 }
 // The space between the last icon's name and the right column.
-export const ICON_GAP_PX = 14;
+export const ICON_GAP_PX = 44;
 // The HUD is never made smaller than this part of its full size to fit under the icons.
 const SMALLEST = 0.6;
 
