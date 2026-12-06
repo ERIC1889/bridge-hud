@@ -22,6 +22,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var tokensMax7 = 0
     private var scanTimer: Timer?
     private var pruneTimer: Timer?
+    private var carryOn: CarryOnController?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -36,6 +37,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         dc.addObserver(self, selector: #selector(screenDidLock), name: .init("com.apple.screenIsLocked"), object: nil)
         dc.addObserver(self, selector: #selector(screenDidUnlock), name: .init("com.apple.screenIsUnlocked"), object: nil)
         startCoreTimers() // the scanner must exist before the HUD: one that starts uncovered scans at once
+        let carryOn = CarryOnController(home: home) { [weak self] value in self?.hud?.sendIfChanged("carryon", value) }
+        carryOn.setProjects(config.projects)
+        self.carryOn = carryOn
         refreshHUD()
         startHookListener()
         applyLaunchAtLogin()
@@ -151,6 +155,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         if change.tokenRingMaxChanged { pushCore() }
         if change.launchAtLoginChanged { applyLaunchAtLogin() }
+        if change.projectsChanged { carryOn?.setProjects(config.projects) }
     }
 
     /// Registers or unregisters the login item; only an app installed under ~/Applications registers.
@@ -178,6 +183,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         monitor?.stop()
         monitor = nil
         setScanning(false)
+        carryOn?.setVisible(false)
         webWatcher?.stop()
         webWatcher = nil
     }
@@ -212,9 +218,13 @@ final class AppController: NSObject, NSApplicationDelegate {
                                            stateFile: Paths.stateFile(home: home))
             self.hud = hud
             hud.onMessage = { [weak self] msg in
-                guard let self, msg["type"] as? String == "core.ack" else { return }
-                self.coreState.acknowledge()
-                self.pushCore()
+                guard let self else { return }
+                if msg["type"] as? String == "core.ack" {
+                    self.coreState.acknowledge()
+                    self.pushCore()
+                } else {
+                    self.carryOn?.handle(msg)
+                }
             }
             watchWebRoot()
             connectVisibility(hud: hud, displayID: placement.screenID)
@@ -235,6 +245,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             hud.call("window.hud && window.hud.setVisible(\(visible))")
             hud.mouseTracker.isEnabled = visible
             self?.setScanning(visible)
+            self?.carryOn?.setVisible(visible)
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
         hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }
@@ -243,11 +254,13 @@ final class AppController: NSObject, NSApplicationDelegate {
             // A reloaded page starts visible; tell it if it should not be.
             if !monitor.isVisible { hud.call("window.hud && window.hud.setVisible(false)") }
             self.pushCore() // a new page starts without the session state
+            self.carryOn?.pageReady()
             // Every new or reloaded page: after a crash it runs in a new web process, and measure-cpu.sh reads the last line.
             Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
         }
         monitor.start()
         setScanning(monitor.isVisible)
+        carryOn?.setVisible(monitor.isVisible)
     }
 
     @objc private func reloadHUD() { hud?.reload() }

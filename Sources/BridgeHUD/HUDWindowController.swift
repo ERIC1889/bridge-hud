@@ -179,6 +179,22 @@ final class HUDWindowController: NSObject {
         if type == "fold" { handleFold(msg) }
         if type == "paint" { onPaint?(Self.rects(from: msg)) }
         onMessage?(msg)
+        if Self.clicks.contains(type) {
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.releaseKeyIfHeld() } }
+        }
+    }
+
+    /// Messages sent by a click inside the HUD that leaves nothing to type into.
+    /// `carryon.edit` is not one: the edit panel takes the keyboard and gives it back when it closes.
+    private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open"]
+
+    /// A click inside the HUD makes the panel the key window, so the user's typing would no longer reach the app
+    /// they were using. Taking the panel off screen and straight back leaves no key window; the HUD stays visible.
+    func releaseKeyIfHeld() {
+        guard panel.isKeyWindow else { return }
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+        Log.write("key released")
     }
 
     /// Remembers a widget being folded or unfolded. The log carries only the name and the new state.
