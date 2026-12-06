@@ -37,7 +37,8 @@ body.standalone { background: #030712; }
 
 .corelab .st{font-size:1.9em;font-weight:300;color:#fff;line-height:1.15}
 .corelab .el{font-size:1.25em;font-weight:300}
-.brief p{font-size:1.28em;font-weight:300;color:#fff;margin-top:.15em;min-height:1.3em;white-space:nowrap}
+.brief p{font-size:1.28em;font-weight:300;color:#fff;margin-top:.15em;min-height:1.3em}
+.brief{max-width:60em}
 
 /* the core turns mint only when something needs the user */
 [data-core][data-phase="attention"] [data-ring] .s2{stroke:var(--amb)}
@@ -81,18 +82,12 @@ body.standalone { background: #030712; }
 @keyframes hud-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.live .caret{animation:none}.live .boot{opacity:1;animation:none}}
 
-/* folding: columns flow, units have a fixed height that follows the fold */
+/* folding: columns flow; main.js sets each unit's height from its visible content */
 .col{position:absolute;left:0;right:0;top:var(--top);pointer-events:none}
 .col .hud{pointer-events:auto}
 .unit{position:relative;transition:height .3s ease}
 .no-anim .unit{transition:none}
 @media (prefers-reduced-motion:reduce){.unit{transition:none}}
-[data-fold=briefing]{height:5.4em}[data-fold=briefing].folded{height:1.2em}
-[data-fold=today]{height:17em}[data-fold=today].folded{height:4.4em}
-[data-fold=carryon]{height:14.8em}[data-fold=carryon].folded{height:3.4em}
-[data-fold=captures]{height:7.3em}[data-fold=captures].folded{height:1.2em}
-[data-fold=fixture]{height:7.2em}[data-fold=fixture].folded{height:1.2em}
-[data-fold=core]{height:15.5em}[data-fold=core].folded{height:3.4em}
 /* a unit that was ever folded must not replay its appearance animation when shown again */
 .was-folded .boot{opacity:1;animation:none !important}
 

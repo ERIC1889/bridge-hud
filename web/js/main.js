@@ -84,6 +84,20 @@ function syncMotion() {
   else stopMotion();
 }
 
+// A unit is as tall as the lowest visible thing in it, so growing content pushes the units below down.
+function fitUnits() {
+  for (const unit of scene.querySelectorAll('[data-fold]')) {
+    let bottom = 0;
+    for (const el of unit.querySelectorAll('.hud')) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none') continue;
+      bottom = Math.max(bottom, parseFloat(cs.top) + parseFloat(cs.height));
+    }
+    unit.style.height = bottom + 'px';
+  }
+}
+const sizeWatch = new ResizeObserver(fitUnits);
+
 // Folds exactly `list`; `instant` skips the sliding (state coming from the app).
 function applyFolds(list, instant) {
   folds = cleanFolds(list);
@@ -96,6 +110,7 @@ function applyFolds(list, instant) {
     if (folded) unit.classList.add('was-folded');
     else for (const el of unit.querySelectorAll('[data-widget]')) renderWidget(el.dataset.widget);
   }
+  fitUnits();
   if (instant) {
     void scene.offsetWidth;
     scene.classList.remove('no-anim');
@@ -202,6 +217,8 @@ scene.addEventListener('click', (e) => {
 if (!window.webkit) document.body.classList.add('standalone'); // opened in a plain browser
 applyLayout();
 renderAll();
+fitUnits();
+for (const el of scene.querySelectorAll('.hud')) sizeWatch.observe(el);
 startTimers();
 watchRects();
 post({ type: 'ready' });
