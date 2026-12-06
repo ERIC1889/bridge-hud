@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Bridge HUD</title>
+<style>
+  :root { --safe-top: 0px; --safe-left: 0px; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #label {
+    position: absolute;
+    top: calc(var(--safe-top) + 16px);
+    left: calc(var(--safe-left) + 20px);
+    font-family: "Avenir Next Condensed", "Apple SD Gothic Neo", sans-serif;
+    font-size: 16px;
+    letter-spacing: 0.08em;
+    color: #D6ECFF;
+  }
+</style>
+</head>
+<body>
+<div id="label">Bridge HUD</div>
+<script type="module">
+  import { post, onUpdate } from "./js/bridge.js";
+  onUpdate((patch) => {
+    if (!patch.env) return;
+    const s = document.documentElement.style;
+    s.setProperty("--safe-top", patch.env.safeTop + "px");
+    s.setProperty("--safe-left", patch.env.safeLeft + "px");
+  });
+  post({ type: "ready" });
+</script>
+</body>
+</html>

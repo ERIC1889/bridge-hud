@@ -6,7 +6,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$ROOT/scripts/bundle.sh"
 
 pkill -x BridgeHUD 2>/dev/null || true
-sleep 0.5
+for _ in $(seq 1 50); do
+    pgrep -x BridgeHUD >/dev/null || break
+    sleep 0.1
+done
+if pgrep -x BridgeHUD >/dev/null; then
+    echo "error: BridgeHUD did not quit within 5 seconds" >&2
+    exit 1
+fi
 
 DEST="$HOME/Applications/BridgeHUD.app"
 mkdir -p "$HOME/Applications"

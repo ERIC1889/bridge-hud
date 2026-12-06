@@ -6,6 +6,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     var config: Config = .default
     private var statusItem: NSStatusItem?
     private let home = NSHomeDirectory()
+    private var hud: HUDWindowController?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -14,7 +15,43 @@ final class AppController: NSObject, NSApplicationDelegate {
         Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier)")
         if let problem = loaded.problem { Log.write("config problem: \(problem)") }
         installStatusItem(problem: loaded.problem)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        refreshHUD()
     }
+
+    @objc private func screensChanged() { refreshHUD() }
+
+    private var webRoot: URL {
+        if let path = config.webRoot {
+            return URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
+    }
+
+    /// Creates, moves or closes the HUD window to match the built-in display.
+    private func refreshHUD() {
+        let screens: [ScreenInfo] = NSScreen.screens.compactMap { screen in
+            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            let id = n.uint32Value
+            return ScreenInfo(id: id, isBuiltin: CGDisplayIsBuiltin(id) != 0,
+                              frame: screen.frame, visibleFrame: screen.visibleFrame)
+        }
+        guard let placement = planHUD(screens: screens) else {
+            if hud != nil { Log.write("no built-in screen: closing HUD") }
+            hud?.close()
+            hud = nil
+            return
+        }
+        if let hud {
+            hud.apply(placement: placement)
+        } else {
+            hud = HUDWindowController(placement: placement, webRoot: webRoot)
+        }
+    }
+
+    @objc private func reloadHUD() { hud?.reload() }
 
     private func installStatusItem(problem: String?) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -26,8 +63,9 @@ final class AppController: NSObject, NSApplicationDelegate {
             menu.addItem(note)
             menu.addItem(.separator())
         }
-        // Wired up in Task 2.
-        menu.addItem(withTitle: "HUD 다시 불러오기", action: nil, keyEquivalent: "")
+        let reload = NSMenuItem(title: "HUD 다시 불러오기", action: #selector(reloadHUD), keyEquivalent: "")
+        reload.target = self
+        menu.addItem(reload)
         let open = NSMenuItem(title: "설정 폴더 열기", action: #selector(openConfigFolder), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
