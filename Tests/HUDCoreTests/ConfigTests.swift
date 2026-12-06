@@ -25,8 +25,8 @@ import Foundation
         func scale(_ json: String?) -> Double {
             Config.load(from: json.map { Data($0.utf8) }).config.scale
         }
-        #expect(scale(nil) == 0.85)
-        #expect(scale("{}") == 0.85)
+        #expect(scale(nil) == 0.75)
+        #expect(scale("{}") == 0.75)
         #expect(scale(#"{"scale": 0.9}"#) == 0.9)
         #expect(scale(#"{"scale": 0.2}"#) == 0.7)
         #expect(scale(#"{"scale": 3}"#) == 1.0)

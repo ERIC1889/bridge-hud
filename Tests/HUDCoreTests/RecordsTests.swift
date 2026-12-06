@@ -202,27 +202,68 @@ private func scratch() -> URL {
                          "-C", "/t/work", "-o", "/t/answer.md", "-"])
     }
 
+    @Test func theTextIsReadAsHeadingsParagraphsAndItems() {
+        let body = """
+        # 첫 응답 시간을 **0.8초**로 줄인 과정
+
+        첫 응답까지 4초가 걸렸습니다.
+        원인은 `전체 응답`을 기다리는 구조였습니다.
+
+        - 측정으로 [원인](https://example.com/x)을 좁혔습니다.
+        * 스트리밍으로 바꿨습니다.
+        1. 순서가 있는 줄
+        > 인용한 줄
+
+        ---
+        ## 확인이 필요한 부분
+        ```
+        let a = 1
+        ```
+        """
+        let expected: [[String: String]] = [
+            ["kind": "h", "text": "첫 응답 시간을 0.8초로 줄인 과정"],
+            ["kind": "p", "text": "첫 응답까지 4초가 걸렸습니다. 원인은 전체 응답을 기다리는 구조였습니다."],
+            ["kind": "li", "text": "측정으로 원인을 좁혔습니다."],
+            ["kind": "li", "text": "스트리밍으로 바꿨습니다."],
+            ["kind": "p", "text": "1. 순서가 있는 줄"],
+            ["kind": "p", "text": "인용한 줄"],
+            ["kind": "h", "text": "확인이 필요한 부분"],
+            ["kind": "p", "text": "let a = 1"],
+        ]
+        #expect(DebriefView.blocks(body) == expected)
+        #expect(DebriefView.blocks("").isEmpty && DebriefView.blocks("\n \n").isEmpty)
+        // A very long text is cut, and says where the rest is.
+        let long = DebriefView.blocks(String(repeating: "가나다라마바사 ", count: 4000), maxChars: 100)
+        #expect(long.count == 2 && long[0]["text"]?.count == 100 && long[1] == ["kind": "p", "text": DebriefView.moreLabel])
+        #expect(JSONSerialization.isValidJSONObject(DebriefView.blocks(body)))
+    }
+
     @Test func theWidgetShowsTheLastDebriefOrWhatIsHappening() {
         let now = at(12, 7, 12, 10)
         let file = DebriefFile(url: URL(fileURLWithPath: "/d/x.md"), kind: .portfolio, at: at(12, 7, 12, 5), records: 14, commits: 31,
                                body: "# 제목\n\n- 첫 응답까지 4초 넘게 걸리던 문제를 좁혔습니다.\n> 둘째 줄")
         let shown = DebriefView.payload(latest: file, running: nil, note: .none, recordCount: 14, now: now, calendar: seoul)
         #expect(shown["meta"] as? String == "포트폴리오용　오늘 12:05")
-        #expect(shown["text"] as? String == "제목 첫 응답까지 4초 넘게 걸리던 문제를 좁혔습니다. 둘째 줄")
+        let shownBlocks: [[String: String]] = [["kind": "h", "text": "제목"], ["kind": "li", "text": "첫 응답까지 4초 넘게 걸리던 문제를 좁혔습니다."],
+                                               ["kind": "p", "text": "둘째 줄"]]
+        #expect(shown["blocks"] as? [[String: String]] == shownBlocks)
         #expect(shown["source"] as? String == "기록 14건과 커밋 31개로 정리")
-        #expect(shown["note"] as? String == "전체 보기")
+        #expect(shown["note"] as? String == "" && shown["fresh"] as? Bool == false)
         #expect(shown["canOpen"] as? Bool == true && shown["canRun"] as? Bool == true)
         #expect(shown["busy"] as? String == "" && shown["empty"] as? String == "")
 
         let copied = DebriefView.payload(latest: file, running: nil, note: .copied, recordCount: 14, now: now, calendar: seoul)
-        #expect(copied["note"] as? String == "클립보드에 복사했습니다")
+        #expect(copied["note"] as? String == "클립보드에 복사했습니다" && copied["fresh"] as? Bool == true)
+        let failed = DebriefView.payload(latest: file, running: nil, note: .failed, recordCount: 14, now: now, calendar: seoul)
+        #expect(failed["note"] as? String == "정리하지 못했습니다" && failed["fresh"] as? Bool == false)
         #expect(DebriefView.Note.noCodex.label == "Codex를 쓸 수 없습니다" && DebriefView.Note.failed.label == "정리하지 못했습니다")
 
         let running = DebriefView.payload(latest: file, running: .init(kind: .retro, records: 14, commits: 31), note: .none,
                                           recordCount: 14, now: now, calendar: seoul)
         #expect(running["meta"] as? String == "회고용　정리 중")
         #expect(running["busy"] as? String == "Codex가 기록 14건과 커밋 31개를 읽고 있습니다")
-        #expect(running["text"] as? String == "" && running["note"] as? String == "" && running["source"] as? String == "")
+        #expect((running["blocks"] as? [[String: String]])?.isEmpty == true && running["note"] as? String == "" && running["source"] as? String == "")
+        #expect(running["fresh"] as? Bool == false)
         #expect(running["canRun"] as? Bool == false && running["canOpen"] as? Bool == false)
         #expect(DebriefView.busyLabel(.init(kind: .retro, records: 3, commits: nil)) == "Codex가 기록 3건을 읽고 있습니다")
         #expect(DebriefView.sourceLabel(records: 3, commits: 0) == "기록 3건으로 정리")

@@ -211,8 +211,6 @@ public enum Debrief {
 /// What the Debrief widget shows.
 public enum DebriefView {
     public static let emptyLabel = "아직 정리한 글이 없습니다"
-    public static let openLabel = "전체 보기"
-
     public enum Note: String, Sendable {
         case none, copied, noCodex, failed
 
@@ -250,13 +248,74 @@ public enum DebriefView {
         return "기록 \(records)건과 커밋 \(commits)개로 정리"
     }
 
-    /// The start of the text as plain words: heading marks, list marks and quote marks at the start of a line go.
-    public static func preview(_ body: String) -> String {
-        let marks = CharacterSet(charactersIn: "#>-*• \t")
-        let lines = body.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: marks) }.filter { !$0.isEmpty }
-        return String(lines.joined(separator: " ").prefix(400))
+    public static let moreLabel = "이어지는 내용은 '파일 열기'에서 볼 수 있습니다"
+
+    /// The text as the page draws it: `{kind, text}` with kind `h` (a heading), `li` (a list item) or `p`.
+    /// Markdown's marks go: heading, list and quote marks, bold marks, code marks, links (the words stay),
+    /// rules and code fences. Lines that follow each other are one paragraph. At most `maxChars` letters;
+    /// a longer text ends with `moreLabel`.
+    public static func blocks(_ body: String, maxChars: Int = 12_000) -> [[String: String]] {
+        var out: [(kind: String, text: String)] = []
+        var paragraph: [String] = []
+        var inFence = false
+        func flush() {
+            if !paragraph.isEmpty { out.append(("p", paragraph.joined(separator: " "))) }
+            paragraph = []
+        }
+        func add(_ kind: String, _ text: String) {
+            flush()
+            if !text.isEmpty { out.append((kind, text)) }
+        }
+        for raw in body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") {
+                flush()
+                inFence.toggle()
+            } else if line.isEmpty {
+                flush()
+            } else if inFence {
+                add("p", line) // code keeps its lines
+            } else if line.count >= 3, line.allSatisfy({ "-*_ ".contains($0) }) {
+                flush() // a rule
+            } else if line.hasPrefix("#") {
+                add("h", plain(String(line.drop { $0 == "#" })))
+            } else if ["- ", "* ", "+ ", "• "].contains(where: line.hasPrefix) {
+                add("li", plain(String(line.dropFirst(2))))
+            } else if let dot = line.firstIndex(where: { !$0.isNumber }), dot != line.startIndex, ".)".contains(line[dot]),
+                      line[line.index(after: dot)...].hasPrefix(" ") {
+                add("p", plain(line)) // a numbered item keeps its number and its own line
+            } else {
+                paragraph.append(plain(line.hasPrefix(">") ? String(line.drop { $0 == ">" }) : line))
+            }
+        }
+        flush()
+        var left = max(0, maxChars)
+        var result: [[String: String]] = []
+        var cut = false
+        for block in out {
+            guard left > 0 else {
+                cut = true
+                break
+            }
+            let text = String(block.text.prefix(left))
+            cut = cut || text.count < block.text.count
+            left -= text.count
+            result.append(["kind": block.kind, "text": text])
+        }
+        if cut { result.append(["kind": "p", "text": moreLabel]) }
+        return result
     }
 
+    /// A line without its inline marks.
+    private static func plain(_ line: String) -> String {
+        line.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "`", with: "")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// `blocks` is the last text; `note` a short word about what just happened, for a few seconds; `fresh` says the
+    /// text was written just now (the page opens it to be read).
     public static func payload(latest: DebriefFile?, running: Running?, note: Note, recordCount: Int, now: Date, calendar: Calendar) -> [String: Any] {
         var meta = ""
         if let running {
@@ -267,11 +326,12 @@ public enum DebriefView {
         let idle = running == nil
         return [
             "meta": meta,
-            "text": idle ? (latest.map { preview($0.body) } ?? "") : "",
+            "blocks": idle ? (latest.map { blocks($0.body) } ?? []) : [[String: String]](),
             "busy": running.map(busyLabel) ?? "",
             "empty": idle && latest == nil ? emptyLabel : "",
             "source": idle ? (latest.map { sourceLabel(records: $0.records, commits: $0.commits) } ?? "") : "",
-            "note": !idle ? "" : (note != .none ? note.label : (latest != nil ? openLabel : "")),
+            "note": idle ? note.label : "",
+            "fresh": idle && note == .copied && latest != nil,
             "canOpen": idle && latest != nil,
             "canRun": idle && recordCount > 0,
         ]

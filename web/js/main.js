@@ -83,6 +83,23 @@ function renderWidget(key) {
   WIDGETS[key].render(el, state[key], Date.now());
   markSample(el, !received.has(key));
   markTitle(unit);
+  if (key === 'debrief') drawReader();
+}
+
+// --- the reader -------------------------------------------------------
+// The whole of the last Debrief text, in the middle of the screen. It opens when "전체 보기" or the text is pressed
+// and by itself when Codex has just finished (`fresh`), and goes away on "닫기", on a second press, when Debrief
+// is folded and when a new run starts.
+const readerEl = scene.querySelector('[data-reader]');
+let readerOpen = false;
+let wasFresh = false;
+function drawReader() {
+  const data = state.debrief;
+  const fresh = received.has('debrief') && Boolean(data.fresh);
+  if (fresh && !wasFresh) readerOpen = true;
+  wasFresh = fresh;
+  if (data.busy || folds.includes('debrief')) readerOpen = false;
+  debrief.renderReader(readerEl, data, readerOpen);
 }
 
 // --- folding ----------------------------------------------------------
@@ -121,6 +138,7 @@ function applyFolds(list, instant) {
     }
   }
   fitUnits();
+  drawReader(); // a folded Debrief puts the reader away
   if (instant) {
     void scene.offsetWidth;
     scene.classList.remove('no-anim');
@@ -251,8 +269,19 @@ scene.addEventListener('click', (e) => {
   const debriefAct = e.target.closest('[data-widget="debrief"] [data-act]');
   if (debriefAct) {
     const act = debriefAct.dataset.act;
-    if (act === 'open') post({ type: 'debrief.open' });
-    else if (act === 'portfolio' || act === 'retro') post({ type: 'debrief.run', kind: act });
+    if (act === 'read') {
+      readerOpen = !readerOpen;
+      drawReader();
+    } else if (act === 'portfolio' || act === 'retro') {
+      post({ type: 'debrief.run', kind: act });
+    }
+    return;
+  }
+  const readerAct = e.target.closest('[data-reader] [data-act]');
+  if (readerAct) {
+    if (readerAct.dataset.act === 'open') post({ type: 'debrief.open' });
+    readerOpen = false;
+    drawReader();
     return;
   }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });

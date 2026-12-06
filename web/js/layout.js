@@ -1,13 +1,13 @@
 // The scene is laid out in em, where 100em is the screen width.
-// 53.5em is the height of the tallest layout (down to the last element).
-export const DESIGN_HEIGHT_EM = 53.5;
+// 58em is the height of the taller column (the right one with four records in the Log), down to its last element.
+export const DESIGN_HEIGHT_EM = 58;
 
 // safe: { top, bottom } in px. The scene shrinks if the safe area is too short.
 export function fontSizePx(viewportW, viewportH, safe) {
   return Math.min(viewportW / 100, (viewportH - safe.top - safe.bottom) / DESIGN_HEIGHT_EM);
 }
 
-export const DEFAULT_SCALE = 0.85;
+export const DEFAULT_SCALE = 0.75;
 
 // Font size (px) with the user scale applied, and the top of the layout (px):
 // the layout is centred vertically inside the safe area.

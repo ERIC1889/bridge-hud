@@ -64,7 +64,7 @@ public struct Config: Codable, Equatable, Sendable {
 
     public static let maxProjects = 12
     public static let maxProjectNameLength = 40
-    public static let defaultScale: Double = 0.85
+    public static let defaultScale: Double = 0.75
     public static let scaleRange: ClosedRange<Double> = 0.7...1.0
 
     public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil,

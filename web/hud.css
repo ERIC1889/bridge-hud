@@ -117,16 +117,38 @@ body.standalone { background: #030712; }
 .ent.old{opacity:.58}
 .ent.none{opacity:.7}
 .logfoot{display:flex;align-items:center;gap:.9em;margin-top:1em}
-.debrief .dtext{font-size:1.04em;font-weight:300;line-height:1.5;color:#fff;margin:.5em 0 .45em;height:4.5em;overflow:hidden;
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+/* the widget shows how the text starts: five lines, the last one fading out */
+.debrief .dtext{font-size:1.04em;font-weight:300;line-height:1.5;color:#fff;margin:.5em 0 .45em;height:7.5em;overflow:hidden;
+  -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 .debrief .dtext.none{opacity:.7}
+.debrief .dtext.none,.debrief .dtext.busy{-webkit-mask-image:none;mask-image:none}
 .debrief .dtext.busy{display:flex;align-items:center;gap:.8em;color:rgba(214,236,255,.9)}
+.dtext p,.rtext p{margin:0}
+.b-h{font-weight:500}
+.b-li{padding-left:.9em;text-indent:-.9em}
+.b-li::before{content:"· "}
+.b-p+p,.b-li+.b-p,.b-li+.b-h{margin-top:.45em}
+.b-h+p{margin-top:.2em}
+.lab.link{color:var(--h1);cursor:pointer}
+.lab.said{color:var(--amb)}
 .debrief .busy .mover{position:relative;flex:none;display:block;width:1.5em;height:1.5em} /* in the line */
 .debrief .busy svg{display:block;width:100%;height:100%;overflow:visible}
 .debrief .src{min-height:1.3em}
 .debrief .dbtn{display:flex;align-items:center;gap:.8em;margin-top:.8em}
 .debrief .dbtn .lab{margin-left:auto}
-[data-widget=log] .sum[data-act],.debrief .note[data-act]{cursor:pointer}
+[data-widget=log] .sum[data-act],.debrief .dtext[data-act]{cursor:pointer}
+/* the reader: the whole text, in the free middle of the screen, on the one dark plate a long text needs */
+.reader{left:45em;right:34em;top:calc(var(--top) + 1.7em);max-width:54em;min-width:30em;z-index:5;
+  max-height:calc(100vh - var(--top) - var(--safe-bottom) - 3.4em);display:flex;flex-direction:column;
+  padding:1.3em 1.7em 1.2em;background:rgba(4,10,24,.82)}
+.reader[hidden]{display:none}
+.reader .rtext{flex:1;min-height:0;overflow-y:auto;margin:.8em 0 .9em;padding-right:.9em;font-size:1.1em;font-weight:300;line-height:1.62;color:#fff}
+.reader .rtext::-webkit-scrollbar{width:.35em}
+.reader .rtext::-webkit-scrollbar-thumb{background:rgba(214,236,255,.35)}
+.reader .b-h{font-size:1.12em}
+.reader .b-p+.b-h,.reader .b-li+.b-h{margin-top:1.1em}
+.reader .rfoot{display:flex;align-items:center;gap:1.5em}
+.reader .rfoot .src{margin-right:auto}
 /* the last quick memos, under Today's buttons */
 .memos{margin-top:.8em;width:16.4em}
 .memos .ent{font-size:1em;margin-top:.36em;gap:.7em}
@@ -209,7 +231,7 @@ body.standalone { background: #030712; }
 .folded [data-widget=debrief]>:not(.br):not(.row){display:none}
 .folded [data-widget=today]{left:4em !important;top:0 !important}
 .folded [data-widget=today]>.btns{margin-top:.6em !important}
-.folded [data-label]{right:12.5em !important;top:0 !important}
+.folded [data-label]{right:4.5em !important;top:0 !important}
 
 /* alert panel (alert.html only): the one dark plate, a small core and its status line */
 .alert{font-size:12px;background:rgba(5,11,26,.9);border:1px solid rgba(150,195,255,.38);border-radius:.9em}
