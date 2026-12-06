@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { EVENTS, hookCommand, hookEntry, mergeHooks, removeHooks } from './install-hooks.mjs';
+import { EVENTS, hookCommand, hookEntry, mergeHooks, removeHooks, hooksShapeOk, parseArgs } from './install-hooks.mjs';
 const cmd = hookCommand('/Users/x');
 const existing = () => ({ model: 'opus', hooks: {
   Stop: [{ matcher: '', hooks: [{ type: 'command', command: 'node a.js' }] }, { hooks: [{ type: 'command', command: '/Users/x/.config/iterm2/cc-status' }] }],
@@ -30,4 +30,24 @@ test('remove restores the original', () => {
   const { settings, removed } = removeHooks(mergeHooks(existing(), cmd).settings);
   assert.deepEqual(settings, existing());
   assert.deepEqual(removed, EVENTS);
+});
+
+test('shape check: only add to what is there, never reshape it', () => {
+  assert.equal(hooksShapeOk({}), true);
+  assert.equal(hooksShapeOk(existing()), true);
+  assert.equal(hooksShapeOk({ hooks: [] }), false);
+  assert.equal(hooksShapeOk({ hooks: null }), false);
+  assert.equal(hooksShapeOk({ hooks: 'x' }), false);
+  assert.equal(hooksShapeOk({ hooks: { Stop: {} } }), false);
+  assert.equal(hooksShapeOk({ hooks: { Notification: 'x' } }), false);
+  assert.equal(hooksShapeOk({ hooks: { SomethingElse: 'x' } }), true);
+  assert.throws(() => mergeHooks({ hooks: { Stop: {} } }, cmd));
+  assert.throws(() => removeHooks({ hooks: [] }));
+});
+test('argument parsing: --settings needs a path', () => {
+  assert.deepEqual(parseArgs(['--apply', '--settings', '/p/s.json']), { mode: '--apply', file: '/p/s.json' });
+  assert.equal(parseArgs(['--dry-run']).file, undefined);
+  assert.ok(parseArgs(['--apply', '--settings']).error);
+  assert.ok(parseArgs(['--settings', '--apply']).error);
+  assert.ok(parseArgs(['--settings', '/p']).error);
 });
