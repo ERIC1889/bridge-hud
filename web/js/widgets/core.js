@@ -28,6 +28,7 @@ function ring(fraction) {
 // el contains [data-ring] and [data-label]. data: { phase, since, tokensLabel, ringFraction, ... }
 export function render(el, data, now = Date.now()) {
   const ringEl = el.querySelector('[data-ring]');
+  ringEl.dataset.hit = ''; // the only clickable part of the HUD for now
   const ringHtml = ring(data.ringFraction);
   if (ringEl._html !== ringHtml) {
     ringEl._html = ringHtml;

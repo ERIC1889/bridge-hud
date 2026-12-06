@@ -1,0 +1,38 @@
+import { post } from './bridge.js';
+
+const DEBOUNCE_MS = 100;
+
+function measure(selector) {
+  return [...document.querySelectorAll(selector)].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }).filter((r) => r.w > 0 && r.h > 0);
+}
+
+let last = '';
+function send() {
+  const hit = measure('[data-hit]');
+  const paint = measure('.hud');
+  const key = JSON.stringify([hit, paint]);
+  if (key === last) return;
+  last = key;
+  post({ type: 'hit', rects: hit });
+  post({ type: 'paint', rects: paint });
+}
+
+let timer = null;
+function schedule() {
+  if (timer !== null) return;
+  timer = setTimeout(() => { timer = null; send(); }, DEBOUNCE_MS);
+}
+
+// Reports clickable ([data-hit]) and painted (.hud) regions to the app, debounced to 100 ms.
+export function watchRects() {
+  window.addEventListener('resize', schedule);
+  new MutationObserver(schedule).observe(document.body, {
+    subtree: true, childList: true, attributes: true, characterData: true,
+  });
+  window.addEventListener('load', schedule);
+  document.addEventListener('animationend', schedule); // boot animation changes the box
+  requestAnimationFrame(schedule);
+}

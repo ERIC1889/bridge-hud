@@ -23,6 +23,7 @@ final class HUDWindowController: NSObject {
     private let webView: WKWebView
     private var placement: HUDPlacement
     private let proxy = MessageProxy()
+    private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
 
     init(placement: HUDPlacement, webRoot: URL) {
@@ -53,6 +54,7 @@ final class HUDWindowController: NSObject {
         self.panel = panel
 
         super.init()
+        mouseTracker = MouseTracker(panel: panel)
         proxy.target = self
         config.userContentController.add(proxy, name: "hud")
 
@@ -89,10 +91,12 @@ final class HUDWindowController: NSObject {
 
     func reload() {
         Log.write("web reload")
+        mouseTracker.hitMap = HitMap(rects: []) // the reloaded page reports its own regions
         load()
     }
 
     func close() {
+        mouseTracker.isEnabled = false
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "hud")
         panel.orderOut(nil)
         panel.close()
@@ -104,7 +108,20 @@ final class HUDWindowController: NSObject {
             Log.write("web ready")
             sendEnv()
         }
+        if type == "hit" { mouseTracker.hitMap = Self.hitMap(from: msg) }
+        if type == "core.ack" { Log.write("msg core.ack") }
+        // "paint" is accepted silently; the app starts using it in a later task.
         onMessage?(msg)
+    }
+
+    private static func hitMap(from msg: [String: Any]) -> HitMap {
+        let list = msg["rects"] as? [[String: Any]] ?? []
+        let rects = list.compactMap { d -> CGRect? in
+            guard let x = (d["x"] as? NSNumber)?.doubleValue, let y = (d["y"] as? NSNumber)?.doubleValue,
+                  let w = (d["w"] as? NSNumber)?.doubleValue, let h = (d["h"] as? NSNumber)?.doubleValue else { return nil }
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+        return HitMap(rects: rects)
     }
 
     private func sendEnv() {

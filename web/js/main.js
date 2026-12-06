@@ -9,6 +9,7 @@ import * as carryon from './widgets/carryon.js';
 import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
+import { watchRects } from './hit.js';
 
 const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures };
 
@@ -135,9 +136,15 @@ onBoot(() => {
 
 window.addEventListener('resize', applyLayout);
 
+// Clicking the AI core tells the app (the only [data-hit] element so far).
+scene.addEventListener('click', (e) => {
+  if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });
+});
+
 // --- start ------------------------------------------------------------
 if (!window.webkit) document.body.classList.add('standalone'); // opened in a plain browser
 applyLayout();
 renderAll();
 startTimers();
+watchRects();
 post({ type: 'ready' });
