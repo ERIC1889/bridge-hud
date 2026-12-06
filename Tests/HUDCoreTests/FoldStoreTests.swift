@@ -49,6 +49,18 @@ import Foundation
         try FoldStore.save(["core"], to: url)
         #expect(FoldStore.load(from: url) == ["core"])
     }
+    @Test func foldingAndUnfoldingUpdateTheList() {
+        #expect(FoldStore.updating([], id: "today", folded: true) == ["today"])
+        #expect(FoldStore.updating(["today"], id: "today", folded: true) == ["today"])
+        #expect(FoldStore.updating(["today", "core"], id: "today", folded: false) == ["core"])
+        #expect(FoldStore.updating(["core"], id: "today", folded: false) == ["core"])
+    }
+    @Test func atMostThirtyTwoIdsAreKeptInMemoryToo() {
+        let full = (0..<32).map { "w\($0)" }
+        #expect(FoldStore.updating(full, id: "new", folded: true) == full)
+        #expect(FoldStore.updating(full, id: "w0", folded: true).count == 32)
+        #expect(FoldStore.updating(full, id: "w0", folded: false) == Array(full.dropFirst()))
+    }
     @Test func stateFileLivesNextToTheConfig() {
         #expect(Paths.stateFile(home: "/Users/x").path == "/Users/x/.config/bridge-hud/state.json")
     }

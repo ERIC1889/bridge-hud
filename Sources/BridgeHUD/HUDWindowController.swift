@@ -185,8 +185,7 @@ final class HUDWindowController: NSObject {
     private func handleFold(_ msg: [String: Any]) {
         guard let id = msg["id"] as? String, let isFolded = msg["folded"] as? Bool,
               !id.isEmpty, id.count <= 32, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
-        folded.removeAll { $0 == id }
-        if isFolded { folded.append(id) }
+        folded = FoldStore.updating(folded, id: id, folded: isFolded)
         Log.write("fold \(id) \(isFolded)")
         do { try FoldStore.save(folded, to: stateFile) } catch { Log.write("fold save failed") }
     }
