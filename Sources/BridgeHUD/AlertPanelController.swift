@@ -56,11 +56,6 @@ final class AlertPanelController {
 
     init(webRoot: URL) { self.webRoot = webRoot }
 
-    /// Web process id for the CPU check (0 before the first alert).
-    var webProcessID: Int32 {
-        (webView?.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value ?? 0
-    }
-
     func show(_ r: AlertRequest, onDone: @escaping () -> Void) {
         self.onDone = onDone
         ensureWindow()

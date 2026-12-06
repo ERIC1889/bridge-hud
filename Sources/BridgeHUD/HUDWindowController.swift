@@ -37,9 +37,12 @@ final class HUDWindowController: NSObject {
     var onPaint: (([CGRect]) -> Void)?
     var onReady: (() -> Void)?
 
-    /// pid of the WebKit web content process (0 until WebKit has started it).
+    /// pid of the WebKit web content process, for the CPU check: 0 until WebKit has started it, and 0 if a system
+    /// update removes the private key (reading a missing key through key-value coding would crash the app).
     var webProcessID: Int32 {
-        (webView.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value ?? 0
+        let key = "_webProcessIdentifier"
+        guard webView.responds(to: NSSelectorFromString(key)) else { return 0 }
+        return (webView.value(forKey: key) as? NSNumber)?.int32Value ?? 0
     }
 
     init(placement: HUDPlacement, webRoot: URL, scale: Double, stateFile: URL) {
