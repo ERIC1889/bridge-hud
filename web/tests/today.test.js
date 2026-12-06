@@ -37,3 +37,6 @@ test('an event becomes an arc of the 24-hour ring', () => {
   assert.equal(arcsMarkup(undefined), '');
   assert.equal(arcsMarkup([]), '');
 });
+test('an arc that ends before it starts has no length', () => {
+  assert.equal(arcDash(900, 840).dash, '0.00 464.96');
+});

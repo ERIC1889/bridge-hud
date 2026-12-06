@@ -107,7 +107,15 @@ function applyFolds(list, instant) {
     if (unit.classList.contains('folded') === folded) continue;
     unit.classList.toggle('folded', folded);
     if (folded) unit.classList.add('was-folded');
-    else for (const el of unit.querySelectorAll('[data-widget]')) renderWidget(el.dataset.widget);
+    else {
+      for (const el of unit.querySelectorAll('[data-widget]')) {
+        try { // a value that cannot be drawn must not stop the fold itself
+          renderWidget(el.dataset.widget);
+        } catch (err) {
+          console.error('unfold', el.dataset.widget, err);
+        }
+      }
+    }
   }
   fitUnits();
   if (instant) {
@@ -208,6 +216,7 @@ scene.addEventListener('click', (e) => {
     const id = title.closest('[data-fold]').dataset.fold;
     const next = toggleFold(folds, id);
     applyFolds(next, false);
+    typingStep(); // an unfolded briefing drew its latest sentence: show it now, not at the next update
     post({ type: 'fold', id, folded: next.includes(id) });
     return;
   }

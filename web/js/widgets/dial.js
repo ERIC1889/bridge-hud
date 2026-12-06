@@ -10,7 +10,7 @@ const ARC_LENGTH = 2 * Math.PI * ARC_R;
 
 // One event on the ring: `start` and `end` are minutes of the day, 0 at the top.
 export function arcDash(start, end) {
-  const len = ((end - start) / 1440) * ARC_LENGTH;
+  const len = (Math.max(0, end - start) / 1440) * ARC_LENGTH;
   return { dash: len.toFixed(2) + ' ' + (ARC_LENGTH - len).toFixed(2), offset: (-(start / 1440) * ARC_LENGTH).toFixed(2) };
 }
 

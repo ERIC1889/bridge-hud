@@ -26,9 +26,8 @@ body.standalone { background: #030712; }
   box-shadow:0 0 var(--glow) rgba(50,130,255,.85)}
 
 .ev{display:flex;gap:1em;align-items:baseline;font-size:1.22em;font-weight:400;margin-top:.28em}
-.ev b{font-weight:300;min-width:3.6em;color:#fff}
+.ev b{flex:none;font-weight:300;min-width:3.6em;color:#fff;white-space:nowrap}
 .ev.far{opacity:.55}
-.ev b{white-space:nowrap}
 /* A long title ends in "…"; the padding leaves room for the glow inside the clipped box. */
 .ev .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.5em .6em;margin:-.5em -.6em}
 .ev.note{opacity:.7}

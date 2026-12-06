@@ -23,6 +23,7 @@ final class ScheduleController {
     private var loggedAccess: CalendarAccess?
     private var loggedCount: Int?
     private var observer: NSObjectProtocol?
+    private var storeIsOld = false
 
     init(memoCount: @escaping () -> Int, send: @escaping (String, [String: Any]) -> Void) {
         self.memoCount = memoCount
@@ -81,17 +82,16 @@ final class ScheduleController {
         return true
     }
 
-    private func accessAnswered() {
-        store = EKEventStore() // a store made before the answer may not see the events
-        refresh()
-    }
+    private func accessAnswered() { refresh() }
 
+    /// Hidden, nothing is read: becoming visible reads anyway.
     private func storeChanged() {
-        if visible { refresh() } else { readDay = nil }
+        if visible { refresh() }
     }
 
+    /// Access is looked at on every minute: allowed or taken away in System Settings, it shows within a minute.
     private func tick() {
-        if readDay == Calendar.current.startOfDay(for: Date()) { push() } else { refresh() }
+        if access == .granted, readDay == Calendar.current.startOfDay(for: Date()) { push() } else { refresh() }
     }
 
     /// Reads today's and tomorrow's events off the main thread, then pushes. Without access there is nothing to read.
@@ -99,12 +99,17 @@ final class ScheduleController {
         guard access == .granted else {
             events = []
             readDay = nil
+            storeIsOld = true
             push()
             return
         }
         if reading {
             readAgain = true
             return
+        }
+        if storeIsOld { // a store made while access was missing may not see the events
+            store = EKEventStore()
+            storeIsOld = false
         }
         reading = true
         let now = Date()
