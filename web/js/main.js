@@ -1,6 +1,6 @@
 import { post, onUpdate, onBoot, onSetVisible, onPointer } from './bridge.js';
 import { layoutMetrics, DEFAULT_SCALE } from './layout.js';
-import { typedLength, MS_PER_CHAR } from './typing.js';
+import { typedLength, lineStart, MS_PER_CHAR } from './typing.js';
 import { SAMPLE } from './sample.js';
 import * as briefing from './widgets/briefing.js';
 import * as dial from './widgets/dial.js';
@@ -86,6 +86,7 @@ function renderWidget(key) {
   markSample(el, !received.has(key));
   markTitle(unit);
   if (key === 'debrief') drawReader();
+  if (key === 'briefing') briefLine = lineStart(briefLine, state.briefing.text, performance.now());
 }
 
 // --- the reader -------------------------------------------------------
@@ -205,12 +206,16 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseup', endGrab);
 
 // --- typing -----------------------------------------------------------
+// The briefing's line changes while the HUD is on (Codex's line replaces the app's own): a new line is typed from
+// its first letter, not shown whole because the boot was long ago.
+let briefLine = null;
 function typingStep() {
   let pending = false;
-  const elapsed = performance.now() - bootAt;
+  const now = performance.now();
   for (const span of scene.querySelectorAll('[data-type]')) {
     const full = span.dataset.type;
-    const n = reduceMotion ? full.length : typedLength(elapsed, { delayMs: Number(span.dataset.delay) || 0, length: full.length });
+    const from = span.closest('[data-widget="briefing"]') ? Math.max(bootAt, briefLine?.at ?? 0) : bootAt;
+    const n = reduceMotion ? full.length : typedLength(now - from, { delayMs: Number(span.dataset.delay) || 0, length: full.length });
     if (span._n !== n) {
       span._n = n;
       span.textContent = full.slice(0, n);
@@ -314,6 +319,10 @@ scene.addEventListener('click', (e) => {
     }
     return;
   }
+  if (e.target.closest('[data-widget="briefing"] [data-act="write"]')) {
+    post({ type: 'briefing.write' });
+    return;
+  }
   const today = e.target.closest('[data-widget="today"] [data-act]');
   if (today) {
     const type = { calendar: 'calendar.allow', start: 'work.start', memo: 'memo.quick' }[today.dataset.act];
@@ -358,7 +367,7 @@ let pointerAt = null;
 // Also after a redraw: the pointer may rest on a picture that was not there before, and no new position comes
 // until it moves.
 function applyHot() {
-  const next = pointerAt ? document.elementFromPoint(pointerAt.x, pointerAt.y)?.closest('.th, .shot, .fold-title') ?? null : null;
+  const next = pointerAt ? document.elementFromPoint(pointerAt.x, pointerAt.y)?.closest('.th, .shot, .fold-title, .brief [data-act]') ?? null : null;
   if (next === hot) return;
   hot?.classList.remove('hot');
   hot = next;

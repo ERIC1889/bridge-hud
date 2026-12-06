@@ -51,6 +51,9 @@ final class MemoController {
     var unsentCount: Int { queue.items.count }
 
     /// The newest memos for the HUD, newest first.
+    /// The quick memos kept on this Mac, oldest first.
+    var recentItems: [MemoQueue.Item] { recent }
+
     var recentRows: [[String: Any]] { RecentMemos.rows(recent, waiting: queue.items, now: Date(), calendar: .current) }
 
     /// Sends what was left from before.

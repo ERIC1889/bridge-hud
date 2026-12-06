@@ -32,6 +32,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var captures: CaptureController?
     private var log: LogController?
     private var debrief: DebriefController?
+    private var briefing: BriefingController?
     private let shelf = ShelfPanelController()
     private let keepPanel = KeepPanelController()
     /// The classic menu, for a right click on the icon: it works even when the page files cannot be shown.
@@ -76,6 +77,13 @@ final class AppController: NSObject, NSApplicationDelegate {
             self.showInput(kind: self.inputPanel.recordKind)
         }
         log.onRecordsChanged = { [weak self] in self?.debrief?.setRecords(self?.log?.records ?? []) }
+        let briefing = BriefingController(home: home) { [weak self] value in self?.hud?.sendIfChanged("briefing", value) }
+        briefing.memos = { [weak memo] in memo?.recentItems ?? [] }
+        briefing.records = { [weak log] in log?.records ?? [] }
+        self.briefing = briefing
+        schedule.onBriefing = { [weak briefing] own, events, settled in
+            briefing?.scheduleChanged(own: own, events: events, settled: settled)
+        }
         carryOn.onProjectShown = { [weak self] in self?.syncProject() }
         syncProject()
         inputPanel.onSave = { [weak self] kind, text, project in self?.saveEntry(kind, text, project: project) ?? false }
@@ -355,6 +363,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         monitor = nil
         setScanning(false)
         carryOn?.setVisible(false)
+        briefing?.setVisible(false)
         schedule?.setVisible(false)
         updateCapturesVisible()
         webWatcher?.stop()
@@ -417,7 +426,8 @@ final class AppController: NSObject, NSApplicationDelegate {
                     self.showInput(kind: .memo)
                 default:
                     if self.carryOn?.handle(msg) != true, self.captures?.handle(msg) != true,
-                       self.log?.handle(msg) != true, self.debrief?.handle(msg) != true { self.schedule?.handle(msg) }
+                       self.log?.handle(msg) != true, self.debrief?.handle(msg) != true,
+                       self.briefing?.handle(msg) != true { self.schedule?.handle(msg) }
                 }
             }
             watchWebRoot()
@@ -462,6 +472,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             hud.mouseTracker.isEnabled = visible
             self?.setScanning(visible)
             self?.updateCarryOnVisible()
+            self?.briefing?.setVisible(visible) // before the schedule: it may draw at once, and Codex is asked then
             self?.schedule?.setVisible(visible)
             self?.updateCapturesVisible()
             if visible { self?.fixture?.shown() }
@@ -485,6 +496,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         monitor.start()
         setScanning(monitor.isVisible)
         updateCarryOnVisible()
+        briefing?.setVisible(monitor.isVisible)
         schedule?.setVisible(monitor.isVisible)
         updateCapturesVisible()
     }

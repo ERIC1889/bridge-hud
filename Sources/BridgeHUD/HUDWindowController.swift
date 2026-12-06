@@ -239,7 +239,7 @@ final class HUDWindowController: NSObject {
     /// Messages sent by a click inside the HUD that leaves nothing to type into.
     /// `carryon.edit`, `memo.quick` and `capture.keep` are not: the edit panel, the input window or the keep prompt
     /// takes the keyboard and gives it back when it closes. `capture.drag` is not either: the drag does when it ends.
-    private static let clicks: Set<String> = ["fold", "move", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start",
+    private static let clicks: Set<String> = ["fold", "move", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start", "briefing.write",
                                               "capture.shoot", "capture.folder", "capture.copy", "capture.open", "capture.trash",
                                               "capture.release"]
 

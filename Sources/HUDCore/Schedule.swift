@@ -96,26 +96,38 @@ public enum ScheduleView {
         case .ask: value["allow"] = askLabel
         case .denied: value["allow"] = deniedLabel
         case .granted:
-            let today = day(0, now: now, calendar: calendar), tomorrow = day(1, now: now, calendar: calendar)
-            func row(_ time: String, _ e: CalendarEvent, far: Bool) -> [String: Any] {
-                ["time": time, "title": cleanTitle(e.title), "far": far]
-            }
-            let left = remaining(events, now: now, calendar: calendar)
-            var rows = left.timed.map { row($0.start >= today.start ? clock($0.start, calendar) : "~" + clock($0.end, calendar), $0, far: false) }
-            rows += left.whole.map { row(allDayLabel, $0, far: false) }
-            rows = Array(rows.prefix(maxRows))
-            if rows.count < maxRows {
-                let next = events.filter { tomorrow.touches($0) && $0.start >= tomorrow.start }.sorted(by: inOrder)
-                if let first = next.first(where: { !tomorrow.isFilledBy($0) }) {
-                    rows.append(row("내일 " + clock(first.start, calendar), first, far: true))
-                } else if let first = next.first {
-                    rows.append(row("내일 " + allDayLabel, first, far: true))
-                }
-            }
-            value["events"] = rows
+            let rows = rows(events: events, now: now, calendar: calendar, limit: maxRows)
+            value["events"] = rows.map { ["time": $0.time, "title": $0.title, "far": $0.far] as [String: Any] }
             if rows.isEmpty { value["note"] = noEvents }
         }
         return value
+    }
+
+    /// One line of the list: when, what, and whether it is tomorrow's.
+    public struct Row: Equatable, Sendable {
+        public var time: String
+        public var title: String
+        public var far: Bool
+    }
+
+    /// At most `limit` rows of what is left of today (timed entries by start, then the all-day ones); when there is
+    /// room, tomorrow's first entry follows.
+    public static func rows(events: [CalendarEvent], now: Date, calendar: Calendar, limit: Int) -> [Row] {
+        let today = day(0, now: now, calendar: calendar), tomorrow = day(1, now: now, calendar: calendar)
+        func row(_ time: String, _ e: CalendarEvent, far: Bool) -> Row { Row(time: time, title: cleanTitle(e.title), far: far) }
+        let left = remaining(events, now: now, calendar: calendar)
+        var rows = left.timed.map { row($0.start >= today.start ? clock($0.start, calendar) : "~" + clock($0.end, calendar), $0, far: false) }
+        rows += left.whole.map { row(allDayLabel, $0, far: false) }
+        rows = Array(rows.prefix(max(0, limit)))
+        if rows.count < limit {
+            let next = events.filter { tomorrow.touches($0) && $0.start >= tomorrow.start }.sorted(by: inOrder)
+            if let first = next.first(where: { !tomorrow.isFilledBy($0) }) {
+                rows.append(row("내일 " + clock(first.start, calendar), first, far: true))
+            } else if let first = next.first {
+                rows.append(row("내일 " + allDayLabel, first, far: true))
+            }
+        }
+        return rows
     }
 
     /// `{hours, minutes, day, weekday, arcs: [{start, end}]}`: the arcs are today's timed entries in minutes of the

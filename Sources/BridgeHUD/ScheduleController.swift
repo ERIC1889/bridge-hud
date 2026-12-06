@@ -2,7 +2,7 @@ import AppKit
 import EventKit
 import HUDCore
 
-/// Owns what the dial, the today list and the briefing show: the clock, the Mac calendar's events of today and
+/// Owns what the dial, the today list and the briefing's own sentence show: the clock, the Mac calendar's events of today and
 /// tomorrow, and the permission to read them. Each value goes to `send` under its page key; the receiver drops a
 /// value the page already has. The log gets fixed words and numbers only, never an event's title or time.
 @MainActor
@@ -26,6 +26,9 @@ final class ScheduleController {
     private var storeIsOld = false
     /// What the two buttons under the list need: unsent quick memos, and whether there is a project to start.
     var buttons: (() -> (unsent: Int, canStart: Bool, memos: [[String: Any]]))?
+    /// Who draws the briefing line, when someone else does: the app's own sentence and today's entries (nil without
+    /// access), whenever they are drawn. `settled`: the entries are today's and nothing is being read.
+    var onBriefing: ((_ own: String, _ events: [CalendarEvent]?, _ settled: Bool) -> Void)?
 
     init(memoCount: @escaping () -> Int, send: @escaping (String, [String: Any]) -> Void) {
         self.memoCount = memoCount
@@ -156,7 +159,13 @@ final class ScheduleController {
         deliver("today", ScheduleView.today(access: access, events: shown, now: now, calendar: calendar,
                                             unsent: state.unsent, canStart: state.canStart, memos: state.memos))
         let left = access == .granted ? ScheduleView.remainingToday(events: shown, now: now, calendar: calendar) : nil
-        deliver("briefing", Briefing.payload(now: now, calendar: calendar, eventsLeft: left, memos: memoCount()))
+        guard let onBriefing else {
+            deliver("briefing", Briefing.payload(now: now, calendar: calendar, eventsLeft: left, memos: memoCount()))
+            return
+        }
+        let own = Briefing.text(hour: calendar.component(.hour, from: now), eventsLeft: left, memos: memoCount())
+        let settled = !reading && (access != .granted || readDay == calendar.startOfDay(for: now))
+        onBriefing(own, access == .granted ? shown : nil, settled)
     }
 }
 
