@@ -51,3 +51,20 @@ test('while the edit panel is open the title is marked', () => {
   assert.ok(html({ editing: true }).includes('editing'));
   assert.ok(!html({}).includes('editing'));
 });
+test('while the edit panel is open the title cannot be pressed', () => {
+  const titleTag = (h) => h.match(/<div class="title[^>]*>/)[0];
+  assert.ok(titleTag(html({})).includes('data-hit'));
+  assert.ok(titleTag(html({})).includes('data-act="edit"'));
+  assert.ok(!titleTag(html({ editing: true })).includes('data-hit'));
+  assert.ok(!titleTag(html({ editing: true })).includes('data-act'));
+});
+test('the +N count sits above the branch line, clear of the last dot and inside the picture', () => {
+  const m = html({ ahead: 12 }).match(/<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*>\+7<\/text>/);
+  assert.ok(m, 'a +7 label');
+  const [x, y, size] = m.slice(1).map(Number);
+  const lineTop = 12 - 2 / 2;          // the branch line: y 12, 2 wide
+  const lastDotRight = 190 + 3.4 + 0.8; // the fifth dot: x 190, r 3.4, stroke 1.6
+  assert.ok(y <= lineTop - 1, 'the digits (no descenders) end above the line');
+  assert.ok(y - size * 0.75 >= 0, 'the digits start inside the picture');
+  assert.ok(x >= lastDotRight + 2, 'the label starts right of the last dot');
+});

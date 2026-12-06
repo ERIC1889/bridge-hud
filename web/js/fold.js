@@ -7,6 +7,12 @@ export function cleanFolds(value) {
   return FOLD_IDS.filter((id) => value.includes(id));
 }
 
+// Widgets whose folded row shows live text (the core's status line, carry on's project name) keep drawing while
+// folded; the rest show nothing that changes and draw again when unfolded.
+export function rendersWhileFolded(key) {
+  return key === 'core' || key === 'carryon';
+}
+
 // A new array with `id` added or removed. An unknown name changes nothing.
 export function toggleFold(folds, id) {
   const next = new Set(cleanFolds(folds));

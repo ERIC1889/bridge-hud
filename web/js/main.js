@@ -10,7 +10,7 @@ import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
 import { watchRects } from './hit.js';
-import { FOLD_IDS, cleanFolds, toggleFold } from './fold.js';
+import { FOLD_IDS, cleanFolds, toggleFold, rendersWhileFolded } from './fold.js';
 import { setVisible, onVisible, isVisible } from './visibility.js';
 
 const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures };
@@ -70,8 +70,9 @@ function markTitle(unit) {
 function renderWidget(key) {
   const el = scene.querySelector('[data-widget="' + key + '"]');
   const unit = el.closest('[data-fold]');
-  // A folded unit shows nothing that needs drawing, except the core's status line.
-  if (unit.classList.contains('folded') && key !== 'core') return;
+  // A folded unit draws only if its folded row shows live text; the parts it hides are not displayed, so they
+  // measure empty and are not reported as places to click (hit.js).
+  if (unit.classList.contains('folded') && !rendersWhileFolded(key)) return;
   WIDGETS[key].render(el, state[key], Date.now());
   markSample(el, !received.has(key));
   markTitle(unit);

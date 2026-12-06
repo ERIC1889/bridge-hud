@@ -16,8 +16,9 @@ function schem(data) {
   const dotsSvg = dots.length
     ? '<g style="fill:#081226;stroke:var(--h2)" stroke-width="1.6">' + dots.map((x) => '<circle cx="' + x + '" cy="12" r="3.4"/>').join('') + '</g>'
     : '';
+  // Above the branch line (y 12, 2 wide), right of the last dot: the digits end at y 8 and start inside the picture.
   const moreSvg = more > 0
-    ? '<text x="' + (dots[dots.length - 1] + 14) + '" y="15.5" font-size="9" class="f1" opacity=".75">+' + more + '</text>'
+    ? '<text x="' + (dots[dots.length - 1] + 14) + '" y="8" font-size="9" class="f1" opacity=".75">+' + more + '</text>'
     : '';
   return '<div class="schemw layered"><svg class="schem" viewBox="0 0 340 46" preserveAspectRatio="xMinYMid meet">'
     + '<path class="s1" d="M0 36 H340" stroke-width="1.2" opacity=".4"/>'
@@ -47,7 +48,9 @@ export function render(el, data) {
   if (empty) {
     title = '<div class="title glow-text"><span class="hint">설정 파일에 프로젝트를 등록해 주세요</span></div>';
   } else {
-    const open = '<div class="title glow-text' + (data.editing ? ' editing' : '') + '" data-hit data-act="edit">';
+    // While the edit panel is open the title takes no press: a click just outside the field would end the edit
+    // and open it again.
+    const open = data.editing ? '<div class="title glow-text editing">' : '<div class="title glow-text" data-hit data-act="edit">';
     title = open + (data.title
       ? '<span data-type="' + esc(data.title) + '" data-delay="' + (data.delayMs ?? DEFAULT_DELAY_MS) + '"></span>'
       : '<span class="hint">' + HINT + '</span>')
