@@ -140,8 +140,13 @@ final class MemoController {
     private func delivered(_ item: MemoQueue.Item, _ delivery: Delivery) {
         sending = false
         switch delivery {
-        case .noKey: wait(for: "nokey")
-        case .badKey: wait(for: "badkey")
+        // The key may be put in the keychain at any time: look again every ten minutes while memos wait.
+        case .noKey:
+            wait(for: "nokey")
+            retry(after: Self.refusedRetry)
+        case .badKey:
+            wait(for: "badkey")
+            retry(after: Self.refusedRetry)
         case .answer(let status, let body, let retryAfter):
             switch Notion.outcome(status: status, body: body) {
             case .sent:

@@ -85,6 +85,7 @@ private func scratch() -> URL {
         #expect(Notion.pageID(from: "01234567-89AB-cdef-0123-456789abcdef") == id)
         #expect(Notion.pageID(from: "https://www.notion.so/workspace/Quick-memo-0123456789abcdef0123456789abcdef?pvs=4") == id)
         #expect(Notion.pageID(from: "https://www.notion.so/0123456789abcdef0123456789abcdef#block") == id)
+        #expect(Notion.pageID(from: "https://app.notion.com/p/0123456789abcdef0123456789abcdef?source=copy_link") == id)
         for bad in [nil, "", "  ", "https://www.notion.so/workspace/Quick-memo", "0123456789abcdef0123456789abcde", "zz23456789abcdef0123456789abcdef"] {
             #expect(Notion.pageID(from: bad) == nil)
         }
