@@ -15,29 +15,28 @@
 <div class="scene alert paused">
   <div class="unit">
     <div data-widget="core" data-core>
-      <div class="hud" data-ring></div>
-      <div class="hud corelab" data-label></div>
+      <div class="hud layered" data-ring></div>
+      <div class="hud corelab layered" data-label></div>
     </div>
   </div>
 </div>
 <script type="module">
-// The alert page does nothing until the app shows it: no timer, no ticker while hidden.
+// The alert page does nothing until the app shows it: it has no timer, and its motion (hud.css) is paused
+// while hidden (the scene starts out .paused).
 import { post, onUpdate, onSetVisible } from './js/bridge.js';
 import { render } from './js/widgets/core.js';
-import { startMotion, stopMotion } from './js/motion.js';
-import { setVisible, onVisible } from './js/visibility.js';
+import { setVisible } from './js/visibility.js';
 
-const scene = document.querySelector('.scene');
-const core = scene.querySelector('[data-core]');
-const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const core = document.querySelector('[data-core]');
 
 onUpdate((patch) => {
   if (!patch.core) return;
-  core.removeAttribute('data-phase'); // a repeated phase still starts its motion from scratch
+  // A repeated phase still starts its motion from scratch: the old one ends at this style flush.
+  core.removeAttribute('data-phase');
+  void core.offsetWidth;
   render(core, patch.core, Date.now());
 });
 onSetVisible(setVisible);
-onVisible((v) => { if (v && !reduceMotion) startMotion(scene); else stopMotion(); });
 post({ type: 'ready' });
 </script>
 </body>

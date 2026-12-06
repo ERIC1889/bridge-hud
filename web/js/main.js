@@ -10,7 +10,6 @@ import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
 import { watchRects } from './hit.js';
-import { startMotion, stopMotion, MOVING } from './motion.js';
 import { FOLD_IDS, cleanFolds, toggleFold } from './fold.js';
 import { setVisible, onVisible, isVisible } from './visibility.js';
 
@@ -79,14 +78,6 @@ function renderWidget(key) {
 }
 
 // --- folding ----------------------------------------------------------
-function motionNeeded() {
-  return !reduceMotion && isVisible() && scene.querySelector(MOVING) !== null;
-}
-function syncMotion() {
-  if (motionNeeded()) startMotion(scene);
-  else stopMotion();
-}
-
 // A unit is as tall as the lowest visible thing in it, so growing content pushes the units below down.
 function fitUnits() {
   for (const unit of scene.querySelectorAll('[data-fold]')) {
@@ -118,7 +109,6 @@ function applyFolds(list, instant) {
     void scene.offsetWidth;
     scene.classList.remove('no-anim');
   }
-  syncMotion();
 }
 
 function renderAll() {
@@ -155,13 +145,11 @@ function clockStep() {
 }
 function startTimers() {
   if (clockTimer === null) clockTimer = setInterval(clockStep, 1000);
-  syncMotion();
   typingStep();
 }
 function stopTimers() {
   clearInterval(clockTimer);
   clockTimer = null;
-  stopMotion();
   stopTyping();
 }
 
@@ -183,7 +171,6 @@ onUpdate((patch) => {
       console.error('update', key, err);
     }
   }
-  syncMotion(); // a new phase may start or end motion
   typingStep();
 });
 

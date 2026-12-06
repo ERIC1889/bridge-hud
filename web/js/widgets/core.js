@@ -33,19 +33,22 @@ export function ringTakesClicks(phase) {
   return phase === 'finished' || phase === 'stalled';
 }
 
-function ring(dash) {
-  return '<svg class="g" viewBox="0 0 200 200">'
-    + '<g transform="rotate(-90 100 100)"><circle class="s1" cx="100" cy="100" r="92" stroke-width="3" opacity=".18"/>'
-    + '<circle class="s2" cx="100" cy="100" r="92" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + dash + '"/></g>'
-    + '<circle class="s1" cx="100" cy="100" r="82" stroke-width="4" stroke-dasharray="1 5.44" opacity=".55"/>'
-    + '<circle class="s1 spin fast" cx="100" cy="100" r="68" stroke-width="6" stroke-dasharray="78 22 34 22 12 22" opacity=".9"/>'
-    + '<circle class="s1 spin rev" cx="100" cy="100" r="54" stroke-width="1.2" stroke-dasharray="30 8" opacity=".6"/>'
-    + '<circle class="pulse" cx="100" cy="100" r="40" fill="url(#cg)"/>'
-    + '<g class="bars" style="fill:#06102a"><rect x="82" y="94" width="4" height="12" rx="2"/><rect x="90" y="89" width="4" height="22" rx="2"/><rect x="98" y="85" width="4" height="30" rx="2"/><rect x="106" y="90" width="4" height="20" rx="2"/><rect x="114" y="94" width="4" height="12" rx="2"/></g>'
-    + '</svg>';
-}
+// The ring's still drawing (the token arc is its only changing part), then its moving parts, each a layer of
+// its own cut tight around its shape: the two inner rings, the centre light and the five bars. hud.css moves
+// them by phase. Built once, so a redraw never restarts a motion or loses the look a settled phase left.
+const BARS = [[82, 94, 12], [90, 89, 22], [98, 85, 30], [106, 90, 20], [114, 94, 12]]; // x, y, height of 200
+const RING = '<svg class="g" viewBox="0 0 200 200">'
+  + '<g transform="rotate(-90 100 100)"><circle class="s1" cx="100" cy="100" r="92" stroke-width="3" opacity=".18"/>'
+  + '<circle class="s2 arc" cx="100" cy="100" r="92" stroke-width="3" stroke-linecap="round"/></g>'
+  + '<circle class="s1" cx="100" cy="100" r="82" stroke-width="4" stroke-dasharray="1 5.44" opacity=".55"/></svg>'
+  + '<div class="mover spin fast" style="inset:14.5%"><svg viewBox="29 29 142 142">'
+  + '<circle class="s1" cx="100" cy="100" r="68" stroke-width="6" stroke-dasharray="78 22 34 22 12 22" opacity=".9"/></svg></div>'
+  + '<div class="mover spin rev" style="inset:22.5%"><svg viewBox="45 45 110 110">'
+  + '<circle class="s1" cx="100" cy="100" r="54" stroke-width="1.2" stroke-dasharray="30 8" opacity=".6"/></svg></div>'
+  + '<div class="mover pulse" style="inset:30%"><svg viewBox="60 60 80 80"><circle cx="100" cy="100" r="40" fill="url(#cg)"/></svg></div>'
+  + BARS.map(([x, y, h]) => '<i class="mover bar" style="left:' + x / 2 + '%;top:' + y / 2 + '%;height:' + h / 2 + '%"></i>').join('');
 
-const LABEL = '<div class="lab">Claude</div><div class="st"></div><div class="el num"></div>'
+const LABEL = '<div class="lab">Claude</div><div class="st mover glow-text"></div><div class="el num"></div>'
   + '<div class="pj"></div><div class="cnt"></div><div class="lab tk"></div>';
 
 function setText(node, text) {
@@ -58,24 +61,11 @@ export function render(el, data, now = Date.now()) {
   const ringEl = el.querySelector('[data-ring]');
   // Changes only with the phase; the hit observer re-sends the clickable regions when it does.
   ringEl.toggleAttribute('data-hit', ringTakesClicks(data.phase));
-  if (!el.closest('.folded')) { // a folded ring is not drawn; it catches up when unfolded
-    const ringHtml = ring(v.ringDash);
-    if (ringEl._html !== ringHtml) {
-      // In a settled phase the ticker has stopped, so the new centre light takes over the old one's look.
-      const old = ringEl.querySelector('.pulse');
-      const look = old && { transform: old.style.transform, opacity: old.style.opacity };
-      ringEl._html = ringHtml;
-      ringEl.innerHTML = ringHtml;
-      if (look) Object.assign(ringEl.querySelector('.pulse').style, look);
-    }
-  }
-  if (el.dataset.phase !== data.phase) { // a new phase starts its motion from scratch
-    el.dataset.phase = data.phase;
-    el.dataset.phaseAt = performance.now() / 1000;
-    delete el.dataset.settled;
-    for (const part of ringEl.querySelectorAll('.spin,.pulse,.bars>*')) { part.style.transform = ''; part.style.opacity = ''; }
-    const st = el.querySelector('.st'); if (st) st.style.opacity = '';
-  }
+  if (!ringEl.querySelector('.arc')) ringEl.innerHTML = RING;
+  const arc = ringEl.querySelector('.arc');
+  if (arc.getAttribute('stroke-dasharray') !== v.ringDash) arc.setAttribute('stroke-dasharray', v.ringDash);
+  // hud.css gives each phase its own motion, so a new phase starts its motion from scratch.
+  if (el.dataset.phase !== data.phase) el.dataset.phase = data.phase;
   if (el.className !== v.cls) el.className = v.cls; // an unchanged write would still wake the hit observer
   // The label is built once; afterwards only its texts change, so the title keeps its node (a click is never
   // lost to a rebuild) and the attention blink keeps running on the status line.

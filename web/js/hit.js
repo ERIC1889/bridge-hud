@@ -21,7 +21,7 @@ function send() {
   post({ type: 'paint', rects: paint });
 }
 
-// Text changes and the motion ticker's style writes (inside SVG) never move a measured box.
+// Text changes and attribute writes inside SVG (the core's token arc) never move a measured box.
 function canMoveRect(record) {
   return record.type === 'childList' || !record.target.closest('svg');
 }
