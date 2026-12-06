@@ -1,4 +1,5 @@
 import { post } from './bridge.js';
+import { isVisible, onVisible } from './visibility.js';
 
 const DEBOUNCE_MS = 100;
 
@@ -20,19 +21,29 @@ function send() {
   post({ type: 'paint', rects: paint });
 }
 
+// Text changes and the motion ticker's style writes (inside SVG) never move a measured box.
+function canMoveRect(record) {
+  return record.type === 'childList' || !record.target.closest('svg');
+}
+
 let timer = null;
 function schedule() {
-  if (timer !== null) return;
+  if (timer !== null || !isVisible()) return;
   timer = setTimeout(() => { timer = null; send(); }, DEBOUNCE_MS);
 }
 
 // Reports clickable ([data-hit]) and painted (.hud) regions to the app, debounced to 100 ms.
 export function watchRects() {
   window.addEventListener('resize', schedule);
-  new MutationObserver(schedule).observe(document.body, {
-    subtree: true, childList: true, attributes: true, characterData: true,
+  new MutationObserver((records) => { if (records.some(canMoveRect)) schedule(); }).observe(document.body, {
+    subtree: true, childList: true, attributes: true,
   });
   window.addEventListener('load', schedule);
   document.addEventListener('animationend', schedule); // boot animation changes the box
   requestAnimationFrame(schedule);
+  // Hidden: no timer runs. Anything that changed meanwhile is measured on return.
+  onVisible((v) => {
+    if (v) schedule();
+    else { clearTimeout(timer); timer = null; }
+  });
 }

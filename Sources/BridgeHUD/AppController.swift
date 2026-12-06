@@ -7,12 +7,13 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let home = NSHomeDirectory()
     private var hud: HUDWindowController?
+    private var monitor: VisibilityMonitor?
+    private var loggedStart = false
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
         let loaded = Config.load(from: data)
         config = loaded.config
-        Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier)")
         if let problem = loaded.problem { Log.write("config problem: \(problem)") }
         installStatusItem(problem: loaded.problem)
         NotificationCenter.default.addObserver(
@@ -42,13 +43,39 @@ final class AppController: NSObject, NSApplicationDelegate {
             if hud != nil { Log.write("no built-in screen: closing HUD") }
             hud?.close()
             hud = nil
+            monitor = nil
             return
         }
+        monitor?.displayID = placement.screenID
         if let hud {
             hud.apply(placement: placement)
         } else {
-            hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale)
+            let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale)
+            self.hud = hud
+            connectVisibility(hud: hud, displayID: placement.screenID)
         }
+    }
+
+    private func connectVisibility(hud: HUDWindowController, displayID: UInt32) {
+        let monitor = VisibilityMonitor(displayID: displayID)
+        self.monitor = monitor
+        monitor.onChange = { [weak hud] visible in
+            guard let hud else { return }
+            hud.call("window.hud && window.hud.setVisible(\(visible))")
+            hud.mouseTracker.isEnabled = visible
+        }
+        monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
+        hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }
+        hud.onReady = { [weak self, weak hud, weak monitor] in
+            guard let self, let hud, let monitor else { return }
+            // A reloaded page starts visible; tell it if it should not be.
+            if !monitor.isVisible { hud.call("window.hud && window.hud.setVisible(false)") }
+            if !self.loggedStart {
+                self.loggedStart = true
+                Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
+            }
+        }
+        monitor.start()
     }
 
     @objc private func reloadHUD() { hud?.reload() }

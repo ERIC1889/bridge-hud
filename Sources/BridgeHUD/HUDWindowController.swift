@@ -26,6 +26,13 @@ final class HUDWindowController: NSObject {
     private let proxy = MessageProxy()
     private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
+    var onPaint: (([CGRect]) -> Void)?
+    var onReady: (() -> Void)?
+
+    /// pid of the WebKit web content process (0 until WebKit has started it).
+    var webProcessID: Int32 {
+        (webView.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value ?? 0
+    }
 
     init(placement: HUDPlacement, webRoot: URL, scale: Double) {
         self.placement = placement
@@ -109,21 +116,21 @@ final class HUDWindowController: NSObject {
         if type == "ready" {
             Log.write("web ready")
             sendEnv()
+            onReady?()
         }
-        if type == "hit" { mouseTracker.hitMap = Self.hitMap(from: msg) }
+        if type == "hit" { mouseTracker.hitMap = HitMap(rects: Self.rects(from: msg)) }
         if type == "core.ack" { Log.write("msg core.ack") }
-        // "paint" is accepted silently; the app starts using it in a later task.
+        if type == "paint" { onPaint?(Self.rects(from: msg)) }
         onMessage?(msg)
     }
 
-    private static func hitMap(from msg: [String: Any]) -> HitMap {
+    private static func rects(from msg: [String: Any]) -> [CGRect] {
         let list = msg["rects"] as? [[String: Any]] ?? []
-        let rects = list.compactMap { d -> CGRect? in
+        return list.compactMap { d -> CGRect? in
             guard let x = (d["x"] as? NSNumber)?.doubleValue, let y = (d["y"] as? NSNumber)?.doubleValue,
                   let w = (d["w"] as? NSNumber)?.doubleValue, let h = (d["h"] as? NSNumber)?.doubleValue else { return nil }
             return CGRect(x: x, y: y, width: w, height: h)
         }
-        return HitMap(rects: rects)
     }
 
     private func sendEnv() {

@@ -10,6 +10,8 @@ import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
 import { watchRects } from './hit.js';
+import { startMotion, stopMotion } from './motion.js';
+import { setVisible, onVisible, isVisible } from './visibility.js';
 
 const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures };
 
@@ -18,7 +20,6 @@ const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 
 const state = structuredClone(SAMPLE);
 const received = new Set();
-let visible = true;
 let bootAt = performance.now();
 let clockTimer = null;
 let typingTimer = null;
@@ -78,7 +79,7 @@ function typingStep() {
     if (n < full.length) pending = true;
   }
   if (!pending) stopTyping();
-  else if (visible && typingTimer === null) typingTimer = setInterval(typingStep, MS_PER_CHAR);
+  else if (isVisible() && typingTimer === null) typingTimer = setInterval(typingStep, MS_PER_CHAR);
 }
 function stopTyping() {
   clearInterval(typingTimer);
@@ -92,11 +93,13 @@ function clockStep() {
 }
 function startTimers() {
   if (clockTimer === null) clockTimer = setInterval(clockStep, 1000);
+  if (!reduceMotion) startMotion(scene);
   typingStep();
 }
 function stopTimers() {
   clearInterval(clockTimer);
   clockTimer = null;
+  stopMotion();
   stopTyping();
 }
 
@@ -115,10 +118,9 @@ onUpdate((patch) => {
   typingStep();
 });
 
-onSetVisible((v) => {
-  visible = !!v;
-  scene.classList.toggle('paused', !visible);
-  if (visible) {
+onSetVisible(setVisible);
+onVisible((v) => {
+  if (v) {
     clockStep();
     startTimers();
   } else {
