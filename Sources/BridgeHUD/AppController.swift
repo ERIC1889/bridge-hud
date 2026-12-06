@@ -26,6 +26,9 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var schedule: ScheduleController?
     private var fixture: FixtureController?
     private let editPanel = EditPanelController()
+    private let inputPanel = InputPanelController()
+    private let hotKey = HotKey()
+    private var memo: MemoController?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -48,12 +51,22 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         self.schedule = schedule
         carryOn.onMemosChanged = { [weak schedule] in schedule?.memosChanged() }
+        let memo = MemoController(home: home, pageSetting: config.notionPage)
+        self.memo = memo
+        memo.onChange = { [weak schedule] in schedule?.memosChanged() }
+        schedule.buttons = { [weak memo, weak carryOn] in (unsent: memo?.unsentCount ?? 0, canStart: carryOn?.currentProject != nil) }
+        inputPanel.onSave = { [weak self] kind, text, project in self?.saveEntry(kind, text, project: project) ?? false }
+        // A closing input window may hand the keyboard to the HUD panel when the HUD's button called it up.
+        inputPanel.onClose = { [weak self] in self?.hud?.releaseKeyIfHeld() }
+        inputPanel.prepare()
+        registerHotKey()
         let fixture = FixtureController(home: home, setting: config.fixtureFeed) { [weak self] value in
             self?.hud?.sendIfChanged("fixture", value)
         }
         self.fixture = fixture
         refreshHUD()
         fixture.start()
+        memo.start()
         startHookListener()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
@@ -78,8 +91,47 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func screenDidLock() { screenLocked = true }
+    @objc private func screenDidLock() {
+        screenLocked = true
+        inputPanel.close() // nothing is typed into a locked screen; the line stays for the next time
+    }
     @objc private func screenDidUnlock() { screenLocked = false }
+
+    /// The shortcut is the system's own hot key: no permission, and the app learns only that it was pressed.
+    private func registerHotKey() {
+        if config.hotkey != nil, HotKeySpec.parse(config.hotkey) == nil { Log.write("hotkey setting ignored") }
+        let spec = HotKeySpec.from(setting: config.hotkey)
+        if HotKey.isSystemShortcut(spec) { Log.write("hotkey same as a system shortcut") }
+        let registered = hotKey.register(spec) { [weak self] in self?.showInput(kind: nil) }
+        Log.write(registered ? "hotkey registered" : "hotkey refused")
+    }
+
+    /// `kind` nil is the shortcut: it opens the window with the last kind used, or closes it when it is open.
+    private func showInput(kind: EntryKind?) {
+        guard !screenLocked else { return }
+        let projects = carryOn?.projectNames ?? []
+        let current = carryOn?.currentProject?.name
+        if let kind {
+            inputPanel.show(kind: kind, projects: projects, current: current)
+        } else {
+            inputPanel.toggle(projects: projects, current: current)
+        }
+    }
+
+    /// A memo goes to the Notion queue; a record goes to the end of its project's journal file.
+    private func saveEntry(_ kind: EntryKind, _ text: String, project: String?) -> Bool {
+        if kind == .memo { return memo?.add(text) ?? false }
+        guard let project else { return false }
+        do {
+            try Journal.append(Journal.line(kind: kind, text: text, at: Date(), calendar: .current),
+                               to: Journal.file(home: home, project: project), project: project)
+            Log.write("journal saved kind=\(kind.rawValue)")
+            return true
+        } catch {
+            Log.write("journal save failed")
+            return false
+        }
+    }
 
     private func handle(_ effect: CoreEffect) {
         guard case .alert(let r) = effect else { return }
@@ -160,6 +212,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         // The project being edited may go or stop being current, and a new scale moves the line under the field: the
         // edit ends, saved, while the carry-on panel still has the list it was opened with (setProjects comes last).
         if change.projectsChanged || change.scaleChanged { editPanel.finishSaving() }
+        if change.projectsChanged { inputPanel.close() } // it shows the list it was opened with
         if change.recreateWindow {
             closeHUD()
             alertPanel?.close() // it may serve a different web folder now
@@ -173,6 +226,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         if change.launchAtLoginChanged { applyLaunchAtLogin() }
         if change.projectsChanged { carryOn?.setProjects(config.projects) }
         if change.fixtureFeedChanged { fixture?.setAddress(config.fixtureFeed) }
+        if change.hotkeyChanged { registerHotKey() }
+        if change.notionPageChanged { memo?.setPage(config.notionPage) }
     }
 
     /// Registers or unregisters the login item; only an app installed under ~/Applications registers.
@@ -254,6 +309,10 @@ final class AppController: NSObject, NSApplicationDelegate {
                     self.editLine(msg)
                 case "fold":
                     self.updateCarryOnVisible()
+                case "work.start":
+                    self.carryOn?.startWork()
+                case "memo.quick":
+                    self.showInput(kind: .memo)
                 default:
                     if self.carryOn?.handle(msg) != true { self.schedule?.handle(msg) }
                 }

@@ -1,7 +1,8 @@
 import AppKit
 
 /// Takes the keyboard without activating the app: the user's app stays frontmost while the line is edited.
-private final class EditPanel: NSPanel {
+/// The input window uses it too.
+final class EditPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }

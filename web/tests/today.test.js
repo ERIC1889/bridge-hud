@@ -9,8 +9,23 @@ test('rows show the time and the escaped title; a far row is marked', () => {
   const h = html({ state: 'ok', events: [{ time: '14:00', title: '<워크숍>', far: false }, { time: '내일 10:00', title: '발표 준비', far: true }], note: '', allow: '' });
   assert.ok(h.includes('<div class="ev"><b class="num">14:00</b><span class="tt">&lt;워크숍&gt;</span></div>'));
   assert.ok(h.includes('<div class="ev far"><b class="num">내일 10:00</b>'));
-  assert.ok(!h.includes('data-act'));
+  assert.ok(!h.includes('data-act="calendar"'));
   for (const b of BUTTONS) assert.ok(h.includes('>' + b + '</a>'));
+});
+test('the start button can be pressed only with a project; the memo button always', () => {
+  const none = html({ state: 'ok', events: [], note: 'x', allow: '' });
+  assert.ok(none.includes('<a class="cut off">작업 시작</a>'));
+  assert.ok(!none.includes('data-act="start"'));
+  assert.ok(none.includes('<a class="cut" data-act="memo" data-hit>빠른 메모</a>'));
+  assert.ok(!none.includes('unsent'));
+  const some = html({ state: 'ok', events: [], note: 'x', allow: '', canStart: true, unsent: 0 });
+  assert.ok(some.includes('<a class="cut" data-act="start" data-hit>작업 시작</a>'));
+});
+test('memos that are still waiting are counted beside the button', () => {
+  assert.ok(html({ events: [], unsent: 2 }).includes('<span class="unsent"><b class="num">2</b>건 대기</span>'));
+  assert.ok(!html({ events: [], unsent: '<b>' }).includes('unsent'));
+  assert.ok(html({ events: [], unsent: 12345.9 }).includes('<b class="num">999</b>'));
+  assert.ok(!html({ events: [], unsent: -1 }).includes('unsent'));
 });
 test('an empty day shows the note', () => {
   const h = html({ state: 'ok', events: [], note: '오늘은 일정이 없습니다', allow: '' });

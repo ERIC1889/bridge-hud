@@ -9,10 +9,17 @@ public struct ConfigChange: Equatable, Sendable {
     public var projectsChanged: Bool
     /// The address that is fetched changed (not the text of the setting: two bad values both mean the default).
     public var fixtureFeedChanged: Bool
+    /// The shortcut that is registered changed (two unreadable settings both mean the default).
+    public var hotkeyChanged: Bool
+    /// The page quick memos go to changed.
+    public var notionPageChanged: Bool
 
     public init(recreateWindow: Bool, scaleChanged: Bool, launchAtLoginChanged: Bool, tokenRingMaxChanged: Bool = false,
-                projectsChanged: Bool = false, fixtureFeedChanged: Bool = false) {
+                projectsChanged: Bool = false, fixtureFeedChanged: Bool = false, hotkeyChanged: Bool = false,
+                notionPageChanged: Bool = false) {
         self.fixtureFeedChanged = fixtureFeedChanged
+        self.hotkeyChanged = hotkeyChanged
+        self.notionPageChanged = notionPageChanged
         self.projectsChanged = projectsChanged
         self.tokenRingMaxChanged = tokenRingMaxChanged
         self.recreateWindow = recreateWindow
@@ -26,9 +33,11 @@ public struct ConfigChange: Equatable, Sendable {
                   launchAtLoginChanged: old.launchAtLogin != new.launchAtLogin,
                   tokenRingMaxChanged: old.tokenRingMax != new.tokenRingMax,
                   projectsChanged: old.projects != new.projects,
-                  fixtureFeedChanged: FixtureFeed.url(from: old.fixtureFeed) != FixtureFeed.url(from: new.fixtureFeed))
+                  fixtureFeedChanged: FixtureFeed.url(from: old.fixtureFeed) != FixtureFeed.url(from: new.fixtureFeed),
+                  hotkeyChanged: HotKeySpec.from(setting: old.hotkey) != HotKeySpec.from(setting: new.hotkey),
+                  notionPageChanged: Notion.pageID(from: old.notionPage) != Notion.pageID(from: new.notionPage))
     }
 
     public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged && !tokenRingMaxChanged && !projectsChanged
-        && !fixtureFeedChanged }
+        && !fixtureFeedChanged && !hotkeyChanged && !notionPageChanged }
 }

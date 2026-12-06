@@ -84,10 +84,14 @@ public enum ScheduleView {
         return left.timed.count + left.whole.count
     }
 
-    /// `{state, events: [{time, title, far}], note, allow}`: at most three rows of today; when there is room,
-    /// tomorrow's first entry follows, dimmed. Without access there are no rows and `allow` is the button's label.
-    public static func today(access: CalendarAccess, events: [CalendarEvent], now: Date, calendar: Calendar) -> [String: Any] {
-        var value: [String: Any] = ["state": access == .granted ? "ok" : access.rawValue, "events": [[String: Any]](), "note": "", "allow": ""]
+    /// `{state, events: [{time, title, far}], note, allow, unsent, canStart}`: at most three rows of today; when there
+    /// is room, tomorrow's first entry follows, dimmed. Without access there are no rows and `allow` is the button's
+    /// label. `unsent` (quick memos not yet in Notion) and `canStart` (a project to start work on) are for the two
+    /// buttons under the list.
+    public static func today(access: CalendarAccess, events: [CalendarEvent], now: Date, calendar: Calendar,
+                             unsent: Int = 0, canStart: Bool = false) -> [String: Any] {
+        var value: [String: Any] = ["state": access == .granted ? "ok" : access.rawValue, "events": [[String: Any]](), "note": "", "allow": "",
+                                    "unsent": max(0, unsent), "canStart": canStart]
         switch access {
         case .ask: value["allow"] = askLabel
         case .denied: value["allow"] = deniedLabel

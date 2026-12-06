@@ -13,6 +13,7 @@ export const SAMPLE = {
       { time: '16:30', title: '주간 회의' },
       { time: '내일 10:00', title: '발표 준비', far: true },
     ],
+    canStart: true,
   },
   carryon: {
     state: 'ok',

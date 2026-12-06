@@ -47,6 +47,10 @@ public struct Config: Codable, Equatable, Sendable {
     public var tokenRingMax: Int?
     /// The https address of the fixtures calendar; nil or anything else means the default (`FixtureFeed.url`).
     public var fixtureFeed: String?
+    /// The input window's shortcut, like "ctrl+alt+l"; nil or anything unreadable means the default (`HotKeySpec.from`).
+    public var hotkey: String?
+    /// The Notion page quick memos go to: its address or its id (`Notion.pageID`). The integration key is never here.
+    public var notionPage: String?
     /// Overall HUD size factor, kept within `scaleRange`.
     public var scale: Double
     /// Registered projects: trimmed, no empty name or path, an empty `git` dropped, names cut to `maxProjectNameLength`,
@@ -59,8 +63,11 @@ public struct Config: Codable, Equatable, Sendable {
     public static let scaleRange: ClosedRange<Double> = 0.7...1.0
 
     public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil,
-                scale: Double = Config.defaultScale, projects: [Project] = [], fixtureFeed: String? = nil) {
+                scale: Double = Config.defaultScale, projects: [Project] = [], fixtureFeed: String? = nil,
+                hotkey: String? = nil, notionPage: String? = nil) {
         self.fixtureFeed = fixtureFeed
+        self.hotkey = hotkey
+        self.notionPage = notionPage
         self.webRoot = webRoot
         self.launchAtLogin = launchAtLogin
         self.tokenRingMax = tokenRingMax
@@ -70,7 +77,7 @@ public struct Config: Codable, Equatable, Sendable {
 
     public static let `default` = Config()
 
-    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed }
+    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed, hotkey, notionPage }
 
     private static func clampScale(_ v: Double) -> Double {
         min(scaleRange.upperBound, max(scaleRange.lowerBound, v))
@@ -102,6 +109,8 @@ public struct Config: Codable, Equatable, Sendable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
         tokenRingMax = try c.decodeIfPresent(Int.self, forKey: .tokenRingMax)
         fixtureFeed = (try? c.decodeIfPresent(String.self, forKey: .fixtureFeed)) ?? nil
+        hotkey = (try? c.decodeIfPresent(String.self, forKey: .hotkey)) ?? nil
+        notionPage = (try? c.decodeIfPresent(String.self, forKey: .notionPage)) ?? nil
         scale = Config.clampScale(try c.decodeIfPresent(Double.self, forKey: .scale) ?? Config.defaultScale)
         let entries = (try? c.decodeIfPresent([LossyProject].self, forKey: .projects)) ?? nil
         projects = Config.cleanProjects((entries ?? []).compactMap(\.project))

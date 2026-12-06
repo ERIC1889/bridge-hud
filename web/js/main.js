@@ -209,7 +209,7 @@ onBoot(() => {
 
 window.addEventListener('resize', applyLayout);
 
-// Clicking a title folds its unit; the carry-on actions, the calendar button and the AI core ring tell the app.
+// Clicking a title folds its unit; the carry-on actions, the Today buttons and the AI core ring tell the app.
 scene.addEventListener('click', (e) => {
   const title = e.target.closest('.fold-title');
   if (title) {
@@ -233,8 +233,10 @@ scene.addEventListener('click', (e) => {
     }
     return;
   }
-  if (e.target.closest('[data-widget="today"] [data-act="calendar"]')) {
-    post({ type: 'calendar.allow' });
+  const today = e.target.closest('[data-widget="today"] [data-act]');
+  if (today) {
+    const type = { calendar: 'calendar.allow', start: 'work.start', memo: 'memo.quick' }[today.dataset.act];
+    if (type) post({ type });
     return;
   }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });

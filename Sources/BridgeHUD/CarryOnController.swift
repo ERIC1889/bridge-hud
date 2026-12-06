@@ -7,6 +7,7 @@ import HUDCore
 @MainActor
 final class CarryOnController {
     private static let cursorBundleID = "com.todesktop.230313mzl4w4u92"
+    private static let itermBundleID = "com.googlecode.iterm2"
     private static let refreshInterval: TimeInterval = 30
     private static let openFailedSeconds: TimeInterval = 4
 
@@ -124,6 +125,28 @@ final class CarryOnController {
         push()
         readGit()
     }
+
+    /// The "작업 시작" button: the current project's folder opens in Cursor and in a new iTerm window.
+    func startWork() {
+        guard let project = currentProject else { return }
+        let folder = URL(fileURLWithPath: project.resolvedPath(home: home), isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            Log.write("start nofolder")
+            return
+        }
+        Log.write("start")
+        if let iterm = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.itermBundleID) {
+            NSWorkspace.shared.open([folder], withApplicationAt: iterm, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                Log.write(error == nil ? "start iterm ok" : "start iterm failed")
+            }
+        } else {
+            Log.write("start iterm missing")
+        }
+        openInCursor()
+    }
+
+    var projectNames: [String] { projects.map(\.name) }
 
     private func openInCursor() {
         guard let project = currentProject else { return }

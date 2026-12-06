@@ -94,6 +94,15 @@ private func arcs(_ value: [String: Any]) -> [[Int]] {
         #expect(denied["state"] as? String == "denied")
         #expect(denied["allow"] as? String == "설정에서 캘린더 허용")
     }
+    @Test func theButtonsGetTheirNumbers() {
+        let plain = today([])
+        #expect(plain["unsent"] as? Int == 0)
+        #expect(plain["canStart"] as? Bool == false)
+        let value = ScheduleView.today(access: .ask, events: [], now: now, calendar: seoul, unsent: 3, canStart: true)
+        #expect(value["unsent"] as? Int == 3)
+        #expect(value["canStart"] as? Bool == true)
+        #expect(ScheduleView.today(access: .granted, events: [], now: now, calendar: seoul, unsent: -2)["unsent"] as? Int == 0)
+    }
     @Test func dialShowsTheTimeAndTodaysTimedEvents() {
         let events = [ev("끝난 회의", at(7, 9, 0), at(7, 10, 0)), ev("워크숍", at(7, 14, 0), at(7, 15, 0)), ev("짧은 것", at(7, 16, 0), at(7, 16, 5)),
                       ev("자정 넘김", at(7, 23, 55), at(8, 0, 30)), ev("어제부터", at(6, 23, 0), at(7, 1, 0)), ev("내일", at(8, 10, 0), at(8, 11, 0)),

@@ -22,6 +22,20 @@ import Foundation
         #expect(c.launchAtLoginChanged)
         #expect(!c.recreateWindow)
     }
+    @Test func shortcutAndNotionPageChanges() {
+        let set = Config.load(from: Data(#"{"hotkey":"cmd+shift+space","notionPage":"https://www.notion.so/Memo-0123456789abcdef0123456789abcdef?pvs=4"}"#.utf8)).config
+        #expect(set.hotkey == "cmd+shift+space")
+        let c = ConfigChange(from: .default, to: set)
+        #expect(c.hotkeyChanged && c.notionPageChanged && !c.isEmpty && !c.recreateWindow)
+        // The same shortcut and the same page written another way change nothing.
+        let same = Config.load(from: Data(#"{"hotkey":"Shift+Command+Space","notionPage":"01234567-89ab-cdef-0123-456789abcdef"}"#.utf8)).config
+        #expect(ConfigChange(from: set, to: same).isEmpty)
+        // An unreadable shortcut is the default; a wrong type is ignored and the rest of the file still counts.
+        let bad = Config.load(from: Data(#"{"hotkey":"l","notionPage":7,"scale":0.8}"#.utf8))
+        #expect(bad.problem == nil && bad.config.notionPage == nil && bad.config.scale == 0.8)
+        let change = ConfigChange(from: .default, to: bad.config)
+        #expect(!change.hotkeyChanged && !change.notionPageChanged && change.scaleChanged)
+    }
     @Test func fixtureFeedChangeIsAChangeOfTheAddressFetched() {
         let other = Config.load(from: Data(#"{"fixtureFeed":"https://example.org/team.ics"}"#.utf8)).config
         #expect(other.fixtureFeed == "https://example.org/team.ics")

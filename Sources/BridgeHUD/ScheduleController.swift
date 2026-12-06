@@ -24,6 +24,8 @@ final class ScheduleController {
     private var loggedCount: Int?
     private var observer: NSObjectProtocol?
     private var storeIsOld = false
+    /// What the two buttons under the list need: unsent quick memos, and whether there is a project to start.
+    var buttons: (() -> (unsent: Int, canStart: Bool))?
 
     init(memoCount: @escaping () -> Int, send: @escaping (String, [String: Any]) -> Void) {
         self.memoCount = memoCount
@@ -60,7 +62,7 @@ final class ScheduleController {
 
     func pageReady() { push() }
 
-    /// A number the briefing uses changed elsewhere (a line was saved, the projects changed).
+    /// A number shown here changed elsewhere (a line was saved, the projects changed, a quick memo was kept or sent).
     func memosChanged() { push() }
 
     /// True when the message was `calendar.allow`: the Mac asks, or, once refused, its settings open.
@@ -150,7 +152,9 @@ final class ScheduleController {
         let now = Date()
         let calendar = Calendar.current
         deliver("dial", ScheduleView.dial(events: shown, now: now, calendar: calendar))
-        deliver("today", ScheduleView.today(access: access, events: shown, now: now, calendar: calendar))
+        let state = buttons?() ?? (unsent: 0, canStart: false)
+        deliver("today", ScheduleView.today(access: access, events: shown, now: now, calendar: calendar,
+                                            unsent: state.unsent, canStart: state.canStart))
         let left = access == .granted ? ScheduleView.remainingToday(events: shown, now: now, calendar: calendar) : nil
         deliver("briefing", Briefing.payload(now: now, calendar: calendar, eventsLeft: left, memos: memoCount()))
     }
