@@ -144,6 +144,30 @@ public struct MemoQueue: Codable, Equatable, Sendable {
     }
 }
 
+/// The quick memos written lately, oldest first, so the HUD can show the last few. Notion holds them all; this is
+/// this Mac's copy, kept whether or not a memo has been sent yet.
+public enum RecentMemos {
+    public static let kept = 50
+    public static let shown = 3
+
+    public static func file(home: String) -> URL {
+        Paths.configDir(home: home).appendingPathComponent("recent-memos.json")
+    }
+
+    /// `items` with `item` at the end, cut to the newest `kept`.
+    public static func adding(_ item: MemoQueue.Item, to items: [MemoQueue.Item]) -> [MemoQueue.Item] {
+        Array((items + [item]).suffix(kept))
+    }
+
+    /// The newest `shown` memos, newest first: `{text, when, waiting, old}`. `waiting` are the memos not yet in Notion.
+    public static func rows(_ items: [MemoQueue.Item], waiting: [MemoQueue.Item], now: Date, calendar: Calendar) -> [[String: Any]] {
+        items.suffix(shown).reversed().map { item -> [String: Any] in
+            ["text": item.text, "when": RecordTime.label(item.at, now: now, calendar: calendar),
+             "waiting": waiting.contains(item), "old": !calendar.isDate(item.at, inSameDayAs: now)]
+        }
+    }
+}
+
 /// The one Notion call the HUD makes: add a to-do line at the end of a page.
 public enum Notion {
     public static let version = "2022-06-28"
@@ -234,6 +258,17 @@ public struct HotKeySpec: Equatable, Sendable {
 
     public var keyCode: UInt32
     public var modifiers: UInt32
+
+    /// "⌃⌥L": the shortcut as the HUD writes it.
+    public var label: String {
+        var out = ""
+        if modifiers & HotKeySpec.control != 0 { out += "⌃" }
+        if modifiers & HotKeySpec.option != 0 { out += "⌥" }
+        if modifiers & HotKeySpec.shift != 0 { out += "⇧" }
+        if modifiers & HotKeySpec.command != 0 { out += "⌘" }
+        let key = HotKeySpec.keyCodes.first { $0.value == keyCode }?.key ?? ""
+        return out + (key == "space" ? "Space" : key.uppercased())
+    }
 
     /// "ctrl+alt+l", in any order and case; `option`/`opt`, `control`, `cmd`/`command` are understood. One key and at
     /// least one of ctrl, alt or cmd, so a plain or shifted letter can never be taken away from typing.

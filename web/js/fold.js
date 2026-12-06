@@ -1,5 +1,5 @@
 // The units that can be folded, in the order they are stored and sent.
-export const FOLD_IDS = ['briefing', 'today', 'carryon', 'captures', 'fixture', 'core'];
+export const FOLD_IDS = ['briefing', 'today', 'carryon', 'captures', 'fixture', 'core', 'log', 'debrief'];
 
 // Anything in, an array out: known names only, each once, in FOLD_IDS order.
 export function cleanFolds(value) {
@@ -8,10 +8,10 @@ export function cleanFolds(value) {
 }
 
 // Widgets whose folded row shows live text or buttons (the core's status line, carry on's project name, Today's
-// two buttons and its waiting count) keep drawing while folded; the rest show nothing that changes and draw
-// again when unfolded.
+// two buttons and its waiting count, the Log's project and count, Debrief's kind and time) keep drawing while
+// folded; the rest show nothing that changes and draw again when unfolded.
 export function rendersWhileFolded(key) {
-  return key === 'core' || key === 'carryon' || key === 'today';
+  return key === 'core' || key === 'carryon' || key === 'today' || key === 'log' || key === 'debrief';
 }
 
 // A new array with `id` added or removed. An unknown name changes nothing.

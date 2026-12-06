@@ -192,6 +192,15 @@ public enum GitReader {
         return .output(collector.data)
     }
 
+    /// Days and subjects of the current branch's commits since `since`, oldest first, at most `Debrief.maxCommits`;
+    /// none when the folder is not a repository or git does not answer in five seconds. Blocks: not for the main thread.
+    public static func commits(repoPath: String, since: Date?) -> [Commit] {
+        let args = ["-C", repoPath, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false"]
+            + Debrief.logArguments(since: since)
+        guard case .output(let data) = runToolDetailed(gitPath, args, timeout: 5) else { return [] }
+        return Debrief.commits(from: String(decoding: data, as: UTF8.self))
+    }
+
     /// Blocks: normally a few milliseconds, but a stuck git can take up to about 30 seconds
     /// (at most 6 commands, each up to the 2 s limit plus up to 3 s to stop it). Never call it on the main thread.
     public static func read(repoPath: String) -> RepoState {

@@ -8,3 +8,13 @@
 .shelf .menu{margin-top:.9em;padding-top:.55em;border-top:.06em solid rgba(150,195,255,.22);font-size:.92em;color:rgba(214,236,255,.85)}
 .shelf .menu div{padding:.26em .45em;margin:0 -.45em;border-radius:.3em}
 .shelf .menu div:hover{background:rgba(90,162,255,.24);color:#fff}
+/* the record field: a kind and one line for the project Carry on shows */
+.chip{display:inline-flex;align-items:center;gap:.42em;padding:.3em .8em .34em;font-size:.86em;color:rgba(214,236,255,.85);border:.07em solid rgba(214,236,255,.4)}
+.chip.on{color:#fff;border-color:var(--h1);background:rgba(90,162,255,.3)}
+.slog{margin-top:.9em;padding-top:.75em;border-top:.06em solid rgba(150,195,255,.22)}
+.slog .chips{display:flex;gap:.5em;margin-top:.55em}
+.slog .sin{display:block;width:100%;margin-top:.55em;padding:.45em .7em;font:inherit;font-size:.95em;color:#fff;background:transparent;
+  border:.07em solid rgba(214,236,255,.3);border-radius:0;outline:none;user-select:text;-webkit-user-select:text;cursor:text}
+.slog .sin::placeholder{color:rgba(214,236,255,.5)}
+.slog .sin:focus{border-color:var(--h1)}
+.slog .snote{min-height:1.3em;margin-top:.35em;font-size:.82em;color:var(--amb)}

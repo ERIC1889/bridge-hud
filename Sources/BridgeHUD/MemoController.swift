@@ -16,6 +16,9 @@ final class MemoController {
 
     private let file: URL
     private var queue: MemoQueue
+    /// The last few memos written, sent or not, for the lines under the HUD's buttons.
+    private let recentFile: URL
+    private var recent: [MemoQueue.Item]
     /// The queue file was there but could not be read: it is kept aside before the first save overwrites it.
     private var keepBroken: Bool
     private var pageSetting: String?
@@ -29,6 +32,8 @@ final class MemoController {
 
     init(home: String, pageSetting: String?) {
         file = MemoQueue.file(home: home)
+        recentFile = RecentMemos.file(home: home)
+        recent = MemoQueue.load(from: recentFile).queue.items
         let loaded = MemoQueue.load(from: file)
         queue = loaded.queue
         keepBroken = !loaded.readable
@@ -44,6 +49,9 @@ final class MemoController {
     }
 
     var unsentCount: Int { queue.items.count }
+
+    /// The newest memos for the HUD, newest first.
+    var recentRows: [[String: Any]] { RecentMemos.rows(recent, waiting: queue.items, now: Date(), calendar: .current) }
 
     /// Sends what was left from before.
     func start() { flush() }
@@ -61,6 +69,10 @@ final class MemoController {
         guard next.add(text, at: Date()) else { return false }
         guard save(next) else { return false }
         queue = next
+        if let item = next.items.last {
+            recent = RecentMemos.adding(item, to: recent)
+            do { try MemoQueue(items: recent).save(to: recentFile) } catch { Log.write("memo list save failed") }
+        }
         Log.write("memo kept unsent=\(queue.items.count)")
         onChange?()
         retryNow()

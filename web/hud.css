@@ -107,6 +107,31 @@ body.standalone { background: #030712; }
 .cap .t{font-size:.8em;margin-top:.35em;color:rgba(214,236,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cap .t.k{color:#fff}
 .hrow{display:flex;justify-content:space-between}
+/* log + debrief */
+.kind{display:inline-flex;align-items:center;gap:.42em;white-space:nowrap}
+.kind svg,.chip svg{flex:none;width:.82em;height:.82em;overflow:visible}
+.ent{display:flex;gap:.9em;align-items:baseline;margin-top:.52em;font-size:1.08em;font-weight:300;color:#fff}
+.ent .kind{flex:none;width:3.7em;font-size:.8em;font-weight:500;color:rgba(214,236,255,.82)}
+.ent .x{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ent .w{flex:none;font-size:.76em;color:rgba(214,236,255,.6)}
+.ent.old{opacity:.58}
+.ent.none{opacity:.7}
+.logfoot{display:flex;align-items:center;gap:.9em;margin-top:1em}
+.debrief .dtext{font-size:1.04em;font-weight:300;line-height:1.5;color:#fff;margin:.5em 0 .45em;height:4.5em;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.debrief .dtext.none{opacity:.7}
+.debrief .dtext.busy{display:flex;align-items:center;gap:.8em;color:rgba(214,236,255,.9)}
+.debrief .busy .mover{position:relative;flex:none;display:block;width:1.5em;height:1.5em} /* in the line */
+.debrief .busy svg{display:block;width:100%;height:100%;overflow:visible}
+.debrief .src{min-height:1.3em}
+.debrief .dbtn{display:flex;align-items:center;gap:.8em;margin-top:.8em}
+.debrief .dbtn .lab{margin-left:auto}
+[data-widget=log] .sum[data-act],.debrief .note[data-act]{cursor:pointer}
+/* the last quick memos, under Today's buttons */
+.memos{margin-top:.8em;width:16.4em}
+.memos .ent{font-size:1em;margin-top:.36em;gap:.7em}
+.memos .ent .kind{width:auto}
+.memos .ent.wait .w{color:var(--amb)}
 
 /* moving parts: HTML layers above their widget's still drawing, each drawn once (glow included) and then only
    turned, scaled or faded by the compositor at the display's rate: nothing is repainted while they move */
@@ -126,6 +151,7 @@ body.standalone { background: #030712; }
   [data-core][data-phase=idle] .pulse{animation:hud-breathe 4.8s cubic-bezier(.37,0,.63,1) infinite}
   [data-core][data-phase=working] .pulse{animation:hud-pulse 2.4s cubic-bezier(.37,0,.63,1) infinite}
   [data-core][data-phase=working] .spin.fast{animation:hud-turn 7s linear infinite}
+  .debrief .busy .mover{animation:hud-turn 1.1s linear infinite}
   [data-core][data-phase=working] .spin.rev{animation:hud-turn-back 30s linear infinite}
   [data-core][data-phase=working] .bar{animation:hud-bar 1.1s cubic-bezier(.37,0,.63,1) infinite}
   [data-core][data-phase=working] .bar:nth-of-type(2){animation-delay:-.2s}
@@ -178,6 +204,9 @@ body.standalone { background: #030712; }
 .folded [data-widget=dial],
 .folded [data-ring],
 .folded [data-label]>:not(.lab:first-child):not(.st){display:none}
+.folded [data-widget=today]>.memos,
+.folded [data-widget=log]>:not(.hrow),
+.folded [data-widget=debrief]>:not(.br):not(.row){display:none}
 .folded [data-widget=today]{left:4em !important;top:0 !important}
 .folded [data-widget=today]>.btns{margin-top:.6em !important}
 .folded [data-label]{right:12.5em !important;top:0 !important}

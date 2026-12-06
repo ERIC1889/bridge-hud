@@ -1,0 +1,103 @@
+import Foundation
+
+/// One record of a project's journal: a problem, a decision or a fix, written at a time.
+public struct Record: Equatable, Sendable {
+    public var kind: EntryKind
+    public var text: String
+    public var at: Date
+
+    public init(kind: EntryKind, text: String, at: Date) {
+        self.kind = kind
+        self.text = text
+        self.at = at
+    }
+}
+
+extension Journal {
+    /// A journal larger than this is not read: the HUD shows a few lines of it and Codex gets it in one request.
+    public static let maxBytes = 1_000_000
+
+    /// The records in a journal's text, in the file's order. Anything that is not a record line (the heading, notes
+    /// written by hand, a line whose date does not exist) is skipped.
+    public static func records(in text: String, calendar: Calendar) -> [Record] {
+        var out: [Record] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("- ") else { continue }
+            let parts = line.dropFirst(2).split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
+            guard parts.count == 4,
+                  let kind = EntryKind.allCases.first(where: { $0 != .memo && "[\($0.label)]" == String(parts[2]) }),
+                  let at = date(day: String(parts[0]), time: String(parts[1]), calendar: calendar) else { continue }
+            let text = parts[3].trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { out.append(Record(kind: kind, text: text, at: at)) }
+        }
+        return out
+    }
+
+    /// "2026-12-07" and "14:32" as a time in `calendar`; nil for anything else, also for a day like 02-31.
+    static func date(day: String, time: String, calendar: Calendar) -> Date? {
+        let d = day.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        let t = time.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard d.count == 3, t.count == 2, let year = d[0], let month = d[1], let dayOfMonth = d[2], let hour = t[0], let minute = t[1],
+              (1...9999).contains(year), (1...12).contains(month), (1...31).contains(dayOfMonth),
+              (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        var c = DateComponents()
+        c.year = year
+        c.month = month
+        c.day = dayOfMonth
+        c.hour = hour
+        c.minute = minute
+        guard let date = calendar.date(from: c) else { return nil }
+        let back = calendar.dateComponents([.month, .day], from: date)
+        return back.month == month && back.day == dayOfMonth ? date : nil
+    }
+
+    /// The records of the file; none when it is missing, too large or unreadable.
+    public static func read(_ file: URL, calendar: Calendar) -> [Record] {
+        guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxBytes,
+              let data = try? Data(contentsOf: file) else { return [] }
+        return records(in: String(decoding: data, as: UTF8.self), calendar: calendar)
+    }
+}
+
+public enum RecordTime {
+    /// "12:02" for today (after `todayPrefix`), "어제 23:05" for yesterday, "12월 5일" before that, with the year when
+    /// it is another year. A time ahead of today (a hand edit) is written as a date too.
+    public static func label(_ date: Date, now: Date, calendar: Calendar, todayPrefix: String = "") -> String {
+        let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let clock = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days == 0 { return todayPrefix + clock }
+        if days == 1 { return "어제 " + clock }
+        let day = "\(c.month ?? 0)월 \(c.day ?? 0)일"
+        return c.year == calendar.component(.year, from: now) ? day : "\(c.year ?? 0)년 " + day
+    }
+}
+
+/// What the Log widget shows: the project's newest records.
+public enum LogView {
+    public static let shown = 4
+    public static let emptyLabel = "아직 기록이 없습니다"
+
+    public static func countLabel(_ count: Int) -> String { "기록 \(count)건" }
+
+    /// `project` nil: no project is registered, so nothing can be written.
+    public static func payload(project: String?, records: [Record], hotkey: String, now: Date, calendar: Calendar) -> [String: Any] {
+        // Newest first; of two records in the same minute the one further down the file is the newer.
+        let recent = records.enumerated().sorted { ($0.element.at, $0.offset) > ($1.element.at, $1.offset) }.prefix(shown)
+        return [
+            "project": project ?? "",
+            "count": countLabel(records.count),
+            "empty": records.isEmpty ? emptyLabel : "",
+            "canWrite": project != nil,
+            "canOpen": project != nil && !records.isEmpty,
+            "hotkey": hotkey,
+            "items": recent.map { entry -> [String: Any] in
+                let r = entry.element
+                return ["kind": r.kind.rawValue, "label": r.kind.label, "text": r.text,
+                        "when": RecordTime.label(r.at, now: now, calendar: calendar),
+                        "old": !calendar.isDate(r.at, inSameDayAs: now)]
+            },
+        ]
+    }
+}

@@ -89,9 +89,9 @@ public enum ScheduleView {
     /// label. `unsent` (quick memos not yet in Notion) and `canStart` (a project to start work on) are for the two
     /// buttons under the list.
     public static func today(access: CalendarAccess, events: [CalendarEvent], now: Date, calendar: Calendar,
-                             unsent: Int = 0, canStart: Bool = false) -> [String: Any] {
+                             unsent: Int = 0, canStart: Bool = false, memos: [[String: Any]] = []) -> [String: Any] {
         var value: [String: Any] = ["state": access == .granted ? "ok" : access.rawValue, "events": [[String: Any]](), "note": "", "allow": "",
-                                    "unsent": max(0, unsent), "canStart": canStart]
+                                    "unsent": max(0, unsent), "canStart": canStart, "memos": memos]
         switch access {
         case .ask: value["allow"] = askLabel
         case .denied: value["allow"] = deniedLabel

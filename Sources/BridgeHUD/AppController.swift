@@ -30,6 +30,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let hotKey = HotKey()
     private var memo: MemoController?
     private var captures: CaptureController?
+    private var log: LogController?
+    private var debrief: DebriefController?
     private let shelf = ShelfPanelController()
     private let keepPanel = KeepPanelController()
     /// The classic menu, for a right click on the icon: it works even when the page files cannot be shown.
@@ -59,7 +61,23 @@ final class AppController: NSObject, NSApplicationDelegate {
         let memo = MemoController(home: home, pageSetting: config.notionPage)
         self.memo = memo
         memo.onChange = { [weak schedule] in schedule?.memosChanged() }
-        schedule.buttons = { [weak memo, weak carryOn] in (unsent: memo?.unsentCount ?? 0, canStart: carryOn?.currentProject != nil) }
+        schedule.buttons = { [weak memo, weak carryOn] in
+            (unsent: memo?.unsentCount ?? 0, canStart: carryOn?.currentProject != nil, memos: memo?.recentRows ?? [])
+        }
+        let log = LogController(home: home) { [weak self] value in
+            self?.hud?.sendIfChanged("log", value)
+            self?.shelf.send(log: value)
+        }
+        self.log = log
+        let debrief = DebriefController(home: home) { [weak self] value in self?.hud?.sendIfChanged("debrief", value) }
+        self.debrief = debrief
+        log.onWrite = { [weak self] in
+            guard let self else { return }
+            self.showInput(kind: self.inputPanel.recordKind)
+        }
+        log.onRecordsChanged = { [weak self] in self?.debrief?.setRecords(self?.log?.records ?? []) }
+        carryOn.onProjectShown = { [weak self] in self?.syncProject() }
+        syncProject()
         inputPanel.onSave = { [weak self] kind, text, project in self?.saveEntry(kind, text, project: project) ?? false }
         // A closing input window may hand the keyboard to the HUD panel when the HUD's button called it up.
         inputPanel.onClose = { [weak self] in self?.hud?.releaseKeyIfHeld() }
@@ -86,6 +104,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         fixture.start()
         memo.start()
         captures.start()
+        log.start()
         startHookListener()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
@@ -122,6 +141,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func registerHotKey() {
         if config.hotkey != nil, HotKeySpec.parse(config.hotkey) == nil { Log.write("hotkey setting ignored") }
         let spec = HotKeySpec.from(setting: config.hotkey)
+        log?.setHotkey(spec.label)
         if HotKey.isSystemShortcut(spec) { Log.write("hotkey same as a system shortcut") }
         let registered = hotKey.register(spec) { [weak self] in self?.showInput(kind: nil) }
         Log.write(registered ? "hotkey registered" : "hotkey refused")
@@ -147,6 +167,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             try Journal.append(Journal.line(kind: kind, text: text, at: Date(), calendar: .current),
                                to: Journal.file(home: home, project: project), project: project)
             Log.write("journal saved kind=\(kind.rawValue)")
+            log?.reload()
             return true
         } catch {
             Log.write("journal save failed")
@@ -170,8 +191,21 @@ final class AppController: NSObject, NSApplicationDelegate {
         case "menu.quit": quit()
         case "capture.drag":
             if let (file, rect) = dragRequest(msg) { shelf.beginDrag(file: file, rect: rect) }
+        case "log.add":
+            // The record field of the list: one line for the project Carry on shows.
+            guard let kind = (msg["kind"] as? String).flatMap(EntryKind.init(rawValue:)), kind != .memo else { return }
+            let text = EntryText.clean(msg["text"] as? String ?? "")
+            guard !text.isEmpty else { return }
+            shelf.send(logSaved: saveEntry(kind, text, project: carryOn?.currentProject?.name))
         default: _ = captures?.handle(msg)
         }
+    }
+
+    /// Log and Debrief show the project Carry on shows.
+    private func syncProject() {
+        let project = carryOn?.currentProject
+        log?.setProject(project?.name)
+        debrief?.setProject(project, records: log?.records ?? [])
     }
 
     /// The file and the picture's box of a `capture.drag` message, when the page named a capture it was given.
@@ -188,6 +222,9 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func updateCapturesVisible() {
         let onDesktop = monitor?.isVisible == true && hud?.folded.contains("captures") == false
         captures?.setVisible(onDesktop || shelf.isOpen)
+        // The Log is on the desktop and in the menu bar list (its record field); Debrief on the desktop only.
+        log?.setVisible(monitor?.isVisible == true || shelf.isOpen)
+        debrief?.setVisible(monitor?.isVisible == true)
     }
 
     private func handle(_ effect: CoreEffect) {
@@ -378,7 +415,8 @@ final class AppController: NSObject, NSApplicationDelegate {
                 case "memo.quick":
                     self.showInput(kind: .memo)
                 default:
-                    if self.carryOn?.handle(msg) != true, self.captures?.handle(msg) != true { self.schedule?.handle(msg) }
+                    if self.carryOn?.handle(msg) != true, self.captures?.handle(msg) != true,
+                       self.log?.handle(msg) != true, self.debrief?.handle(msg) != true { self.schedule?.handle(msg) }
                 }
             }
             watchWebRoot()
@@ -438,6 +476,8 @@ final class AppController: NSObject, NSApplicationDelegate {
             self.schedule?.pageReady()
             self.fixture?.pageReady()
             self.captures?.pageReady()
+            self.log?.pageReady()
+            self.debrief?.pageReady()
             // Every new or reloaded page: after a crash it runs in a new web process, and measure-cpu.sh reads the last line.
             Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
         }

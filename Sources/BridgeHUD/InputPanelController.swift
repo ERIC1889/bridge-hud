@@ -127,6 +127,8 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     private var kind: EntryKind = .memo
     /// The kind the shortcut opens with: the last one a line was saved as.
     private var lastKind: EntryKind?
+    /// The record kind to open with from the Log's "기록하기": the last one saved, a problem when that was a memo.
+    var recordKind: EntryKind { lastKind.flatMap { $0 == .memo ? nil : $0 } ?? .problem }
     private var projects: [String] = []
     private var project: String?
     private var open = false

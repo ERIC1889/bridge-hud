@@ -2,12 +2,6 @@ import AppKit
 import WebKit
 import HUDCore
 
-/// Takes the keyboard without activating the app, so Esc closes the list.
-private final class ShelfPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
-
 /// Avoids the retain cycle WKUserContentController has with its message handler.
 private final class ShelfMessageProxy: NSObject, WKScriptMessageHandler {
     weak var target: ShelfPanelController?
@@ -38,6 +32,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     private let proxy = ShelfMessageProxy()
     private var ready = false
     private var captures: [String: Any]?
+    private var log: [String: Any]?
     private var note = ""
     private var anchor = NSRect.zero
     private var globalMonitor: Any?
@@ -65,6 +60,17 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     func send(captures value: [String: Any]) {
         captures = value
         if ready { push(["captures": value]) }
+    }
+
+    /// The Log value: the record field shows its project and whether a record can be written.
+    func send(log value: [String: Any]) {
+        log = value
+        if ready { push(["log": value]) }
+    }
+
+    /// Whether the line sent with `log.add` was saved: the field is emptied, or keeps its text.
+    func send(logSaved saved: Bool) {
+        if ready { push(["logSaved": saved]) }
     }
 
     /// A line above the menu (a settings file that cannot be read); empty for none.
@@ -159,6 +165,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
             ready = true
             var patch: [String: Any] = ["note": note]
             if let captures { patch["captures"] = captures }
+            if let log { patch["log"] = log }
             push(patch)
         case "shelf.size":
             guard let panel, let w = (msg["w"] as? NSNumber)?.doubleValue, let h = (msg["h"] as? NSNumber)?.doubleValue,
@@ -175,7 +182,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
             close()
             onMessage?(msg)
         default:
-            if type.hasPrefix("capture.") { onMessage?(msg) }
+            if type.hasPrefix("capture.") || type == "log.add" { onMessage?(msg) }
         }
     }
 
@@ -201,7 +208,9 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
         let webView = WKWebView(frame: NSRect(origin: .zero, size: Self.startSize), configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.autoresizingMask = [.width, .height]
-        let panel = ShelfPanel(contentRect: NSRect(origin: .zero, size: Self.startSize), styleMask: [.borderless, .nonactivatingPanel],
+        // An EditPanel: it takes the keyboard without activating the app (Esc closes the list) and gives the record
+        // field ⌘X ⌘C ⌘V ⌘A ⌘Z, which nothing else would without a main menu.
+        let panel = EditPanel(contentRect: NSRect(origin: .zero, size: Self.startSize), styleMask: [.borderless, .nonactivatingPanel],
                                backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear

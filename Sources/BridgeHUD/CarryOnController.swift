@@ -47,6 +47,8 @@ final class CarryOnController {
     /// Registered projects with a line written; `onMemosChanged` is called when this may have changed.
     var memoCount: Int { CarryOnStore.memoCount(data, projects: projects) }
     var onMemosChanged: (() -> Void)?
+    /// Called after every push: Log and Debrief follow the project that is shown.
+    var onProjectShown: (() -> Void)?
 
     var currentMemoText: String {
         guard let project = currentProject else { return "" }
@@ -234,6 +236,7 @@ final class CarryOnController {
     // MARK: output
 
     private func push() {
+        defer { onProjectShown?() }
         deliver(CarryOnView.payload(project: currentProject, projectCount: projects.count,
                                     memo: currentProject.flatMap { data.memos[$0.name] }, repo: repo,
                                     editing: editing, openFailed: openFailed, now: Date(), calendar: .current))

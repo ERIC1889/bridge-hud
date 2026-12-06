@@ -9,12 +9,14 @@ import * as carryon from './widgets/carryon.js';
 import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
+import * as log from './widgets/log.js';
+import * as debrief from './widgets/debrief.js';
 import { watchCaptures } from './capture-actions.js';
 import { watchRects } from './hit.js';
 import { FOLD_IDS, cleanFolds, toggleFold, rendersWhileFolded } from './fold.js';
 import { setVisible, onVisible, isVisible } from './visibility.js';
 
-const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures };
+const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures, log, debrief };
 
 const scene = document.querySelector('.scene');
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -238,6 +240,19 @@ scene.addEventListener('click', (e) => {
   if (today) {
     const type = { calendar: 'calendar.allow', start: 'work.start', memo: 'memo.quick' }[today.dataset.act];
     if (type) post({ type });
+    return;
+  }
+  const logAct = e.target.closest('[data-widget="log"] [data-act]');
+  if (logAct) {
+    const type = { write: 'log.write', open: 'log.open' }[logAct.dataset.act];
+    if (type) post({ type });
+    return;
+  }
+  const debriefAct = e.target.closest('[data-widget="debrief"] [data-act]');
+  if (debriefAct) {
+    const act = debriefAct.dataset.act;
+    if (act === 'open') post({ type: 'debrief.open' });
+    else if (act === 'portfolio' || act === 'retro') post({ type: 'debrief.run', kind: act });
     return;
   }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });

@@ -91,6 +91,22 @@ private func scratch() -> URL {
         #expect(!MemoQueue.load(from: file).readable)
     }
 
+    @Test func theLastMemosAreKeptForTheHUD() {
+        let items = (1...60).map { MemoQueue.Item(text: "메모 \($0)", at: at(7, 10, 0).addingTimeInterval(Double($0) * 60)) }
+        let kept = items.reduce(into: [MemoQueue.Item]()) { $0 = RecentMemos.adding($1, to: $0) }
+        #expect(kept.count == 50 && kept.first?.text == "메모 11" && kept.last?.text == "메모 60")
+        let calendar = Calendar.current
+        let now = at(7, 10, 0).addingTimeInterval(61 * 60)
+        let rows = RecentMemos.rows(kept, waiting: [items[59], items[57]], now: now, calendar: calendar)
+        #expect(rows.map { $0["text"] as? String } == ["메모 60", "메모 59", "메모 58"])
+        #expect(rows.map { $0["waiting"] as? Bool } == [true, false, true])
+        #expect(rows.allSatisfy { ($0["when"] as? String)?.count == 5 && $0["old"] as? Bool == false })
+        let later = RecentMemos.rows(kept, waiting: [], now: now.addingTimeInterval(3 * 86400), calendar: calendar)
+        #expect(later.allSatisfy { $0["old"] as? Bool == true && $0["waiting"] as? Bool == false })
+        #expect(RecentMemos.rows([], waiting: [], now: now, calendar: calendar).isEmpty)
+        #expect(RecentMemos.file(home: "/Users/u").path == "/Users/u/.config/bridge-hud/recent-memos.json")
+    }
+
     @Test func typedTextIsReadableByTheUserOnly() throws {
         let dir = scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
