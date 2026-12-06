@@ -9,7 +9,6 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let home = NSHomeDirectory()
     private var hud: HUDWindowController?
     private var monitor: VisibilityMonitor?
-    private var loggedStart = false
     private var webWatcher: FileWatcher?
     private var configWatcher: FileWatcher?
     private var hookListener: HookListener?
@@ -216,7 +215,6 @@ final class AppController: NSObject, NSApplicationDelegate {
                 self.coreState.acknowledge()
                 self.pushCore()
             }
-            loggedStart = false // the new page runs in a new web process; log a fresh start line
             watchWebRoot()
             connectVisibility(hud: hud, displayID: placement.screenID)
         }
@@ -244,10 +242,8 @@ final class AppController: NSObject, NSApplicationDelegate {
             // A reloaded page starts visible; tell it if it should not be.
             if !monitor.isVisible { hud.call("window.hud && window.hud.setVisible(false)") }
             self.pushCore() // a new page starts without the session state
-            if !self.loggedStart {
-                self.loggedStart = true
-                Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
-            }
+            // Every new or reloaded page: after a crash it runs in a new web process, and measure-cpu.sh reads the last line.
+            Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
         }
         monitor.start()
         setScanning(monitor.isVisible)

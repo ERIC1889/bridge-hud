@@ -10,10 +10,13 @@ private final class HUDPanel: NSPanel {
 }
 
 /// Avoids the retain cycle WKUserContentController has with its message handler.
-private final class MessageProxy: NSObject, WKScriptMessageHandler {
+private final class MessageProxy: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     weak var target: HUDWindowController?
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { target?.handle(message.body) }
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        MainActor.assumeIsolated { target?.webProcessEnded() }
     }
 }
 
@@ -26,6 +29,8 @@ final class HUDWindowController: NSObject {
     private let stateFile: URL
     private var folded: [String]
     private let proxy = MessageProxy()
+    private var crashReloads = ReloadThrottle(interval: 10)
+    private var pendingReload: Timer?
     private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
     var onPaint: (([CGRect]) -> Void)?
@@ -70,6 +75,7 @@ final class HUDWindowController: NSObject {
         mouseTracker = MouseTracker(panel: panel)
         proxy.target = self
         config.userContentController.add(proxy, name: "hud")
+        webView.navigationDelegate = proxy
 
         panel.setFrame(placement.frame, display: true)
         panel.orderFrontRegardless()
@@ -114,7 +120,31 @@ final class HUDWindowController: NSObject {
         load()
     }
 
+    /// The page's web process died (crash or killed by the system): the desktop would stay blank, so load the
+    /// page again. A process that keeps dying gets at most one reload per 10 s; a death inside that time waits.
+    fileprivate func webProcessEnded() {
+        Log.write("web process ended")
+        mouseTracker.hitMap = HitMap(rects: []) // nothing on the dead page takes clicks
+        guard pendingReload == nil else { return }
+        let wait = crashReloads.delay(at: ProcessInfo.processInfo.systemUptime)
+        guard wait > 0 else { reloadAfterCrash(); return }
+        let t = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadAfterCrash() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        pendingReload = t
+    }
+
+    private func reloadAfterCrash() {
+        pendingReload = nil
+        crashReloads.reloaded(at: ProcessInfo.processInfo.systemUptime)
+        reload()
+    }
+
     func close() {
+        pendingReload?.invalidate()
+        pendingReload = nil
+        webView.navigationDelegate = nil
         mouseTracker.isEnabled = false
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "hud")
         panel.orderOut(nil)

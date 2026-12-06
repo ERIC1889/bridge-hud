@@ -39,6 +39,7 @@ read -r SUM GPU < <(top -l "$SAMPLES" -s 2 -stats pid,cpu | awk -v a="$APP_PID" 
     END { if (n < 2) exit 1; printf "%.1f %s\n", sum / (n - 1), (ng ? sprintf("%.1f", gsum / (n - 1)) : "unknown") }') || true
 [ -n "$SUM" ] || { echo "error: top gave no samples" >&2; exit 1; }
 
-# Last state logged since that start line (the app starts out visible).
-STATE="$(awk '/ start pid=/ { s = "" } match($0, /visible=(true|false)/) { s = substr($0, RSTART, RLENGTH) } END { print s }' "$LOG")"
+# Last state logged since the HUD window was created (a new window starts out visible). Not since the
+# start line: that is written again when the page reloads, and a reload keeps the visibility it had.
+STATE="$(awk '/ panel screen=/ { s = "" } match($0, /visible=(true|false)/) { s = substr($0, RSTART, RLENGTH) } END { print s }' "$LOG")"
 echo "avg_cpu_sum=$SUM ${STATE:-visible=true} gpu=$GPU"

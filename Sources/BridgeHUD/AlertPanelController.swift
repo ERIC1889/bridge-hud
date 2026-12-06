@@ -74,10 +74,11 @@ final class AlertPanelController {
         watchdog = t
     }
 
-    /// The page never became ready, failed to load or died: drop the window (the next alert builds a new one),
-    /// and still tell the caller this alert is over so the queue moves on.
+    /// The page never became ready, failed to load or died: drop the window in whatever state it is (also between
+    /// alerts), so the next alert builds a new page. An alert being shown or waiting for the page is over: tell the
+    /// caller, so the queue moves on.
     fileprivate func pageFailed() {
-        guard panel != nil, onDone != nil else { return }
+        guard panel != nil else { return }
         Log.write("alert page failed")
         let done = onDone
         close()
