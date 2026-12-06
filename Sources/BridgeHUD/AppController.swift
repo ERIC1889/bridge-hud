@@ -24,6 +24,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var pruneTimer: Timer?
     private var carryOn: CarryOnController?
     private var schedule: ScheduleController?
+    private var fixture: FixtureController?
     private let editPanel = EditPanelController()
 
     func start() {
@@ -47,7 +48,12 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         self.schedule = schedule
         carryOn.onMemosChanged = { [weak schedule] in schedule?.memosChanged() }
+        let fixture = FixtureController(home: home, setting: config.fixtureFeed) { [weak self] value in
+            self?.hud?.sendIfChanged("fixture", value)
+        }
+        self.fixture = fixture
         refreshHUD()
+        fixture.start()
         startHookListener()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
@@ -166,6 +172,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         if change.tokenRingMaxChanged { pushCore() }
         if change.launchAtLoginChanged { applyLaunchAtLogin() }
         if change.projectsChanged { carryOn?.setProjects(config.projects) }
+        if change.fixtureFeedChanged { fixture?.setAddress(config.fixtureFeed) }
     }
 
     /// Registers or unregisters the login item; only an app installed under ~/Applications registers.
@@ -304,6 +311,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self.pushCore() // a new page starts without the session state
             self.carryOn?.pageReady()
             self.schedule?.pageReady()
+            self.fixture?.pageReady()
             // Every new or reloaded page: after a crash it runs in a new web process, and measure-cpu.sh reads the last line.
             Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
         }

@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import HUDCore
 
 @Suite struct ConfigChangeTests {
@@ -20,6 +21,18 @@ import Testing
         let c = ConfigChange(from: .default, to: Config(launchAtLogin: false))
         #expect(c.launchAtLoginChanged)
         #expect(!c.recreateWindow)
+    }
+    @Test func fixtureFeedChangeIsAChangeOfTheAddressFetched() {
+        let other = Config.load(from: Data(#"{"fixtureFeed":"https://example.org/team.ics"}"#.utf8)).config
+        #expect(other.fixtureFeed == "https://example.org/team.ics")
+        let c = ConfigChange(from: .default, to: other)
+        #expect(c.fixtureFeedChanged)
+        #expect(!c.recreateWindow && !c.isEmpty)
+        let bad = Config.load(from: Data(#"{"fixtureFeed":"http://example.org/a.ics"}"#.utf8)).config
+        #expect(ConfigChange(from: .default, to: bad).isEmpty) // not https: the default stays
+        let wrongType = Config.load(from: Data(#"{"fixtureFeed":7,"scale":0.8}"#.utf8))
+        #expect(wrongType.problem == nil)
+        #expect(wrongType.config.fixtureFeed == nil && wrongType.config.scale == 0.8)
     }
     @Test func tokenRingMaxChangeIsDetectedWithoutRecreatingTheWindow() {
         let c = ConfigChange(from: .default, to: Config(tokenRingMax: 5_000_000))

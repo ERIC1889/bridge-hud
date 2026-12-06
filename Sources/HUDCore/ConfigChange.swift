@@ -7,9 +7,12 @@ public struct ConfigChange: Equatable, Sendable {
     public var launchAtLoginChanged: Bool
     public var tokenRingMaxChanged: Bool
     public var projectsChanged: Bool
+    /// The address that is fetched changed (not the text of the setting: two bad values both mean the default).
+    public var fixtureFeedChanged: Bool
 
     public init(recreateWindow: Bool, scaleChanged: Bool, launchAtLoginChanged: Bool, tokenRingMaxChanged: Bool = false,
-                projectsChanged: Bool = false) {
+                projectsChanged: Bool = false, fixtureFeedChanged: Bool = false) {
+        self.fixtureFeedChanged = fixtureFeedChanged
         self.projectsChanged = projectsChanged
         self.tokenRingMaxChanged = tokenRingMaxChanged
         self.recreateWindow = recreateWindow
@@ -22,8 +25,10 @@ public struct ConfigChange: Equatable, Sendable {
                   scaleChanged: old.scale != new.scale,
                   launchAtLoginChanged: old.launchAtLogin != new.launchAtLogin,
                   tokenRingMaxChanged: old.tokenRingMax != new.tokenRingMax,
-                  projectsChanged: old.projects != new.projects)
+                  projectsChanged: old.projects != new.projects,
+                  fixtureFeedChanged: FixtureFeed.url(from: old.fixtureFeed) != FixtureFeed.url(from: new.fixtureFeed))
     }
 
-    public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged && !tokenRingMaxChanged && !projectsChanged }
+    public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged && !tokenRingMaxChanged && !projectsChanged
+        && !fixtureFeedChanged }
 }

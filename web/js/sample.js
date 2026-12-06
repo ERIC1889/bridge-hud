@@ -39,6 +39,8 @@ export const SAMPLE = {
     ],
   },
   fixture: {
+    hidden: false,
+    stale: false,
     home: 'CHE',
     away: 'ARS',
     when: 'Sun 01:30 KST',

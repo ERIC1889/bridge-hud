@@ -45,6 +45,8 @@ public struct Config: Codable, Equatable, Sendable {
     public var webRoot: String?
     public var launchAtLogin: Bool
     public var tokenRingMax: Int?
+    /// The https address of the fixtures calendar; nil or anything else means the default (`FixtureFeed.url`).
+    public var fixtureFeed: String?
     /// Overall HUD size factor, kept within `scaleRange`.
     public var scale: Double
     /// Registered projects: trimmed, no empty name or path, an empty `git` dropped, names cut to `maxProjectNameLength`,
@@ -57,7 +59,8 @@ public struct Config: Codable, Equatable, Sendable {
     public static let scaleRange: ClosedRange<Double> = 0.7...1.0
 
     public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil,
-                scale: Double = Config.defaultScale, projects: [Project] = []) {
+                scale: Double = Config.defaultScale, projects: [Project] = [], fixtureFeed: String? = nil) {
+        self.fixtureFeed = fixtureFeed
         self.webRoot = webRoot
         self.launchAtLogin = launchAtLogin
         self.tokenRingMax = tokenRingMax
@@ -67,7 +70,7 @@ public struct Config: Codable, Equatable, Sendable {
 
     public static let `default` = Config()
 
-    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects }
+    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed }
 
     private static func clampScale(_ v: Double) -> Double {
         min(scaleRange.upperBound, max(scaleRange.lowerBound, v))
@@ -98,6 +101,7 @@ public struct Config: Codable, Equatable, Sendable {
         webRoot = try c.decodeIfPresent(String.self, forKey: .webRoot)
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
         tokenRingMax = try c.decodeIfPresent(Int.self, forKey: .tokenRingMax)
+        fixtureFeed = (try? c.decodeIfPresent(String.self, forKey: .fixtureFeed)) ?? nil
         scale = Config.clampScale(try c.decodeIfPresent(Double.self, forKey: .scale) ?? Config.defaultScale)
         let entries = (try? c.decodeIfPresent([LossyProject].self, forKey: .projects)) ?? nil
         projects = Config.cleanProjects((entries ?? []).compactMap(\.project))

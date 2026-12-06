@@ -33,6 +33,10 @@ body.standalone { background: #030712; }
 .ev.note{opacity:.7}
 .ev.ask{font-size:1em;margin-top:.7em}
 [data-widget=today]{width:19em}
+/* next fixture: nothing to show keeps the widget's place (its usual height), so the core below does not move;
+   a copy from before a failed fetch is dimmed under its title */
+[data-widget=fixture] .ghost{height:7.13em}
+[data-widget=fixture].stale>:not(.lab){opacity:.5}
 .vs{font-size:2.5em;font-weight:200;letter-spacing:.04em;line-height:1.1;color:#fff}
 .vs i{font-style:normal;font-size:.55em;opacity:.7;margin:0 .15em}
 .cd{font-size:1.2em;font-weight:400;color:var(--amb)}
