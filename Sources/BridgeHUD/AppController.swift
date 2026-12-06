@@ -301,6 +301,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.setScanning(visible)
             self?.updateCarryOnVisible()
             self?.schedule?.setVisible(visible)
+            if visible { self?.fixture?.shown() }
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
         hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }

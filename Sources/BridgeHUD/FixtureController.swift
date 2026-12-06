@@ -41,12 +41,14 @@ final class FixtureController {
         cacheFile = dir.appendingPathComponent("fixtures.ics")
         sourceFile = dir.appendingPathComponent("fixtures.source")
         url = FixtureFeed.url(from: setting)
+        if FixtureFeed.isIgnored(setting) { Log.write("fixture address ignored") }
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.urlCache = nil
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 40
+        config.waitsForConnectivity = true // at login or after waking the network may not be up yet
         session = URLSession(configuration: config)
     }
 
@@ -55,7 +57,7 @@ final class FixtureController {
         loadCopy()
         push()
         check()
-        let t = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+        let t = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.shown() } }
         t.tolerance = 300
         RunLoop.main.add(t, forMode: .common)
         hourly = t
@@ -63,9 +65,17 @@ final class FixtureController {
 
     func pageReady() { push() }
 
+    /// The HUD came into view. Timers stand still while the Mac sleeps, so a kickoff that passed meanwhile and a
+    /// fetch that fell due are caught up here.
+    func shown() {
+        push()
+        check()
+    }
+
     /// The address in the settings changed: what was received from the old one is dropped.
     func setAddress(_ setting: String?) {
         let next = FixtureFeed.url(from: setting)
+        if FixtureFeed.isIgnored(setting) { Log.write("fixture address ignored") }
         guard next != url else { return }
         url = next
         fixtures = []
@@ -86,16 +96,18 @@ final class FixtureController {
     }
 
     private func check() {
-        guard !fetching, FixtureFeed.isDue(now: Date(), lastSuccess: lastSuccess, lastAttempt: lastAttempt) else { return }
+        guard !fetching, FixtureFeed.isDue(now: Date(), lastSuccess: lastSuccess, lastAttempt: lastAttempt, failed: failed) else { return }
         fetching = true
         lastAttempt = Date()
+        let asked = url
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("BridgeHUD", forHTTPHeaderField: "User-Agent")
         request.setValue("text/calendar", forHTTPHeaderField: "Accept")
+        request.setValue("en", forHTTPHeaderField: "Accept-Language") // else the system sends the user's languages
         let session = self.session
         Task { [weak self] in
             let result = await Self.download(request, session: session)
-            self?.fetched(result)
+            self?.fetched(result, from: asked)
         }
     }
 
@@ -122,8 +134,12 @@ final class FixtureController {
         }
     }
 
-    private func fetched(_ result: Result<Data, Failure>) {
+    private func fetched(_ result: Result<Data, Failure>, from asked: URL) {
         fetching = false
+        guard asked == url else { // the address changed meanwhile: this answer belongs to the old one
+            check()
+            return
+        }
         var outcome = result
         if case .success(let data) = result {
             let events = ICS.events(from: String(decoding: data, as: UTF8.self))

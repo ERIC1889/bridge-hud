@@ -43,9 +43,16 @@ private func feed(_ events: String...) -> String {
             + "BEGIN:VEVENT\r\nSUMMARY:Never - Closed\r\nDTSTART:20261214T120000Z\r\n"
         #expect(ICS.events(from: text).map(\.summary) == ["A - B"])
     }
+    @Test func anAlarmInsideAnEventAndOddMarkerLines() {
+        let text = "begin:vevent \r\nSUMMARY:Chelsea - Arsenal\r\nBEGIN:VALARM\r\nSUMMARY:Reminder\r\nDTSTART:20200101T000000Z\r\nEND:VALARM\r\n"
+            + "DTSTART:20261213T120000Z\r\nEnd:VEvent\r\n"
+        #expect(ICS.events(from: text) == [ICSEvent(summary: "Chelsea - Arsenal", start: utc(2026, 12, 13, 12, 0), status: "")])
+    }
     @Test func aVeryLongSummaryIsCut() {
         let text = feed(vevent("SUMMARY:" + String(repeating: "x", count: 5000), "DTSTART:20261213T120000Z"))
         #expect(ICS.events(from: text).first?.summary.count == 200)
+        let marks = feed(vevent("SUMMARY:A" + String(repeating: "\u{301}", count: 5000), "DTSTART:20261213T120000Z"))
+        #expect(ICS.events(from: marks).first?.summary.unicodeScalars.count == 200)
     }
 }
 
@@ -70,6 +77,15 @@ private func feed(_ events: String...) -> String {
             Fixture(home: "Real Madrid", away: "Chelsea", kickoff: utc(2026, 12, 16, 20, 0)),
             Fixture(home: "Chelsea", away: "Aston Villa", kickoff: utc(2026, 12, 21, 20, 0))])
     }
+    @Test func otherWaysFeedsWriteAFixture() {
+        let k = utc(2026, 12, 12, 17, 30)
+        let events = ["Chelsea v Arsenal", "Chelsea vs Arsenal", "Chelsea VS. Arsenal", "Chelsea – Arsenal", "Chelsea - Arsenal (2nd leg)",
+                      "Paris Saint-Germain - Chelsea", "Bayer 04 Leverkusen - Chelsea", "Chelsea - Arsenal (2-1 aet)", "Chelsea - Arsenal (4 - 3 p)",
+                      "Chelsea v Arsenal v Spurs"].map { e($0, k) }
+        #expect(FixtureFeed.fixtures(from: events).map { "\($0.home)|\($0.away)" } == [
+            "Chelsea|Arsenal", "Chelsea|Arsenal", "Chelsea|Arsenal", "Chelsea|Arsenal", "Chelsea|Arsenal",
+            "Paris Saint-Germain|Chelsea", "Bayer 04 Leverkusen|Chelsea"])
+    }
     @Test func nextIsTheFirstThatHasNotKickedOff() {
         let list = [Fixture(home: "A", away: "B", kickoff: utc(2026, 12, 12, 17, 30)), Fixture(home: "C", away: "D", kickoff: utc(2026, 12, 21, 20, 0))]
         #expect(FixtureFeed.next(list, now: utc(2026, 12, 7, 0, 0))?.home == "A")
@@ -86,6 +102,7 @@ private func feed(_ events: String...) -> String {
         #expect(TeamCode.code(for: "Noah") == "NOA")
         #expect(TeamCode.code(for: "서울") == "서울")
         #expect(TeamCode.code(for: "  ") == "?")
+        #expect(TeamCode.code(for: "e\u{301}\u{302}\u{303}") == "E") // the marks do not come along
     }
     @Test func whenIsTheKoreanWeekdayAndTime() {
         #expect(FixtureView.when(utc(2026, 12, 12, 17, 30)) == "Sun 02:30 KST")
@@ -107,9 +124,12 @@ private func feed(_ events: String...) -> String {
     @Test func onlyHttpsAddressesAreTaken() {
         #expect(FixtureFeed.url(from: nil).absoluteString == "https://ics.fixtur.es/v2/chelsea.ics")
         #expect(FixtureFeed.url(from: "  https://example.org/team.ics \n").absoluteString == "https://example.org/team.ics")
-        for bad in ["", "http://example.org/a.ics", "file:///etc/passwd", "webcal://example.org/a.ics", "example.org/a.ics", "https://"] {
+        #expect(FixtureFeed.url(from: "webcal://example.org/a.ics").absoluteString == "https://example.org/a.ics")
+        for bad in ["", "http://example.org/a.ics", "file:///etc/passwd", "example.org/a.ics", "https://"] {
             #expect(FixtureFeed.url(from: bad).absoluteString == FixtureFeed.defaultURL)
         }
+        #expect(FixtureFeed.isIgnored("http://example.org/a.ics"))
+        #expect(!FixtureFeed.isIgnored(nil) && !FixtureFeed.isIgnored("  ") && !FixtureFeed.isIgnored("https://example.org/a.ics"))
     }
     @Test func whenToFetch() {
         let now = utc(2026, 12, 7, 12, 0)
@@ -122,5 +142,9 @@ private func feed(_ events: String...) -> String {
         #expect(!FixtureFeed.isDue(now: now, lastSuccess: nil, lastAttempt: now - 0.5 * h)) // failed half an hour ago
         #expect(FixtureFeed.isDue(now: now, lastSuccess: nil, lastAttempt: now - h))
         #expect(FixtureFeed.isDue(now: now, lastSuccess: now + 2 * h, lastAttempt: nil)) // the clock went back
+        // A copy 7 hours old and a fetch that failed an hour ago: tried again now, not when the copy is a day old.
+        #expect(!FixtureFeed.isDue(now: now, lastSuccess: now - 7 * h, lastAttempt: now - h))
+        #expect(FixtureFeed.isDue(now: now, lastSuccess: now - 7 * h, lastAttempt: now - h, failed: true))
+        #expect(!FixtureFeed.isDue(now: now, lastSuccess: now - 7 * h, lastAttempt: now - 0.5 * h, failed: true))
     }
 }
