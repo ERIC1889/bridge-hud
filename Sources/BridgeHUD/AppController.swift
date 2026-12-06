@@ -35,9 +35,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         let dc = DistributedNotificationCenter.default()
         dc.addObserver(self, selector: #selector(screenDidLock), name: .init("com.apple.screenIsLocked"), object: nil)
         dc.addObserver(self, selector: #selector(screenDidUnlock), name: .init("com.apple.screenIsUnlocked"), object: nil)
+        startCoreTimers() // the scanner must exist before the HUD: one that starts uncovered scans at once
         refreshHUD()
         startHookListener()
-        startCoreTimers()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
             self?.configFileChanged()
