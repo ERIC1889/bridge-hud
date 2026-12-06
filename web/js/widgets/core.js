@@ -1,7 +1,7 @@
 import { esc, formatElapsed } from '../format.js';
 
 export const PHASE_LABEL = {
-  idle: '대기 중',
+  idle: '대기',
   working: '작업 중',
   attention: '확인이 필요합니다',
   finished: '작업이 끝났습니다',
@@ -9,14 +9,28 @@ export const PHASE_LABEL = {
 };
 
 const RING_LENGTH = 2 * Math.PI * 92;
+const RING_TEXT = RING_LENGTH.toFixed(2); // "578.05"
 
-function ring(fraction) {
-  const f = Math.min(1, Math.max(0, fraction ?? 0));
-  const on = Number((f * RING_LENGTH).toFixed(2));
-  const off = Number((RING_LENGTH - on).toFixed(2));
+// What the core shows for `core` (the app's data) at `nowSec` (epoch seconds).
+export function coreView(core, nowSec) {
+  const f = Math.min(1, Math.max(0, core.ringFraction ?? 0));
+  const n = core.workingCount ?? 0;
+  const working = core.phase === 'working';
+  return {
+    cls: 'core-' + core.phase,
+    status: PHASE_LABEL[core.phase] ?? '',
+    elapsed: working && core.since != null ? formatElapsed(nowSec - core.since) : '',
+    project: core.project ?? '',
+    count: (working ? n >= 2 : n >= 1) ? '작업 중 ' + n + '개' : '',
+    tokens: '오늘 ' + (core.tokensLabel ?? '0') + ' tokens',
+    ringDash: (f * RING_LENGTH).toFixed(1) + ' ' + RING_TEXT,
+  };
+}
+
+function ring(dash) {
   return '<svg class="g" viewBox="0 0 200 200">'
     + '<g transform="rotate(-90 100 100)"><circle class="s1" cx="100" cy="100" r="92" stroke-width="3" opacity=".18"/>'
-    + '<circle class="s2" cx="100" cy="100" r="92" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + on + ' ' + off + '"/></g>'
+    + '<circle class="s2" cx="100" cy="100" r="92" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + dash + '"/></g>'
     + '<circle class="s1" cx="100" cy="100" r="82" stroke-width="4" stroke-dasharray="1 5.44" opacity=".55"/>'
     + '<circle class="s1 spin fast" cx="100" cy="100" r="68" stroke-width="6" stroke-dasharray="78 22 34 22 12 22" opacity=".9"/>'
     + '<circle class="s1 spin rev" cx="100" cy="100" r="54" stroke-width="1.2" stroke-dasharray="30 8" opacity=".6"/>'
@@ -27,19 +41,33 @@ function ring(fraction) {
 
 // el contains [data-ring] and [data-label]. data: { phase, since, tokensLabel, ringFraction, ... }
 export function render(el, data, now = Date.now()) {
+  const v = coreView(data, now / 1000);
   const ringEl = el.querySelector('[data-ring]');
   if (!ringEl.hasAttribute('data-hit')) ringEl.dataset.hit = ''; // the only clickable part of the HUD for now; set once so the observer stays quiet
   if (!el.closest('.folded')) { // a folded ring is not drawn; it catches up when unfolded
-    const ringHtml = ring(data.ringFraction);
+    const ringHtml = ring(v.ringDash);
     if (ringEl._html !== ringHtml) {
       ringEl._html = ringHtml;
       ringEl.innerHTML = ringHtml;
     }
   }
-  el.dataset.phase = data.phase;
-  const elapsed = data.since == null ? '' : formatElapsed(now / 1000 - data.since);
-  el.querySelector('[data-label]').innerHTML = '<div class="lab">Claude</div>'
-    + '<div class="st">' + esc(PHASE_LABEL[data.phase] ?? '') + '</div>'
-    + '<div class="el num">' + elapsed + '</div>'
-    + '<div class="lab" style="margin-top:.3em">' + esc(data.tokensLabel) + '</div>';
+  if (el.dataset.phase !== data.phase) { // a new phase starts its motion from scratch
+    el.dataset.phase = data.phase;
+    el.dataset.phaseAt = performance.now() / 1000;
+    delete el.dataset.settled;
+    for (const part of ringEl.querySelectorAll('.spin,.pulse,.bars>*')) { part.style.transform = ''; part.style.opacity = ''; }
+    const st = el.querySelector('.st'); if (st) st.style.opacity = '';
+  }
+  el.className = v.cls;
+  const labelEl = el.querySelector('[data-label]');
+  const labelHtml = '<div class="lab">Claude</div>'
+    + '<div class="st">' + esc(v.status) + '</div>'
+    + '<div class="el num">' + v.elapsed + '</div>'
+    + '<div class="pj">' + esc(v.project) + '</div>'
+    + '<div class="cnt">' + esc(v.count) + '</div>'
+    + '<div class="lab tk">' + esc(v.tokens) + '</div>';
+  if (labelEl._html !== labelHtml) { // an unchanged label keeps its nodes (and the blink running on them)
+    labelEl._html = labelHtml;
+    labelEl.innerHTML = labelHtml;
+  }
 }

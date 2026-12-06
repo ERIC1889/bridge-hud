@@ -147,7 +147,7 @@ function stopTyping() {
 // --- clock ------------------------------------------------------------
 function clockStep() {
   renderWidget('fixture');
-  renderWidget('core');
+  if (state.core.phase === 'working') renderWidget('core'); // only the working core has a clock
 }
 function startTimers() {
   if (clockTimer === null) clockTimer = setInterval(clockStep, 1000);
@@ -164,17 +164,22 @@ function stopTimers() {
 // --- events from the app ----------------------------------------------
 onUpdate((patch) => {
   for (const [key, value] of Object.entries(patch)) {
-    if (key === 'env') {
-      Object.assign(state.env, value);
-      applyLayout();
-    } else if (key === 'folds') {
-      applyFolds(value, true);
-    } else if (key in WIDGETS) {
-      state[key] = value;
-      received.add(key);
-      renderWidget(key);
+    try { // one widget failing must not stop the rest of the patch
+      if (key === 'env') {
+        Object.assign(state.env, value);
+        applyLayout();
+      } else if (key === 'folds') {
+        applyFolds(value, true);
+      } else if (key in WIDGETS) {
+        state[key] = value;
+        received.add(key);
+        renderWidget(key);
+      }
+    } catch (err) {
+      console.error('update', key, err);
     }
   }
+  syncMotion(); // a new phase may start or end motion
   typingStep();
 });
 

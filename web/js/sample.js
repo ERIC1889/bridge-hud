@@ -44,7 +44,7 @@ export const SAMPLE = {
     workingCount: 1,
     since: now / 1000 - (4 * 60 + 12),
     project: 'Example / 백엔드',
-    tokensLabel: '오늘 412K tokens',
+    tokensLabel: '412K',
     ringFraction: 335 / (2 * Math.PI * 92),
   },
 };

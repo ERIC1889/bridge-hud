@@ -13,6 +13,13 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var webWatcher: FileWatcher?
     private var configWatcher: FileWatcher?
     private var hookListener: HookListener?
+    private var coreState = CoreState()
+    private var pendingEffects: [CoreEffect] = []   // alerts for Task 11 to show
+    private var scanner: TranscriptScanner?
+    private var tokensToday = 0
+    private var tokensMax7 = 0
+    private var scanTimer: Timer?
+    private var pruneTimer: Timer?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -25,6 +32,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refreshHUD()
         startHookListener()
+        startCoreTimers()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
             self?.configFileChanged()
@@ -33,8 +41,11 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     /// Started once at launch; it belongs to the app, so it survives window re-creation.
     private func startHookListener() {
-        let listener = HookListener(socketPath: Paths.socket(home: home).path) { signal in
-            Log.write("hook \(signal.event) session=\(signal.sessionID.prefix(8))")
+        let listener = HookListener(socketPath: Paths.socket(home: home).path) { [weak self] signal in
+            guard let self else { return }
+            self.pendingEffects += self.coreState.apply(signal)
+            Log.write("hook \(signal.event) session=\(signal.sessionID.prefix(8)) phase=\(self.coreState.display().phase.rawValue)")
+            self.pushCore()
         }
         do {
             try listener.start()
@@ -42,6 +53,53 @@ final class AppController: NSObject, NSApplicationDelegate {
         } catch {
             Log.write("hook listener failed to start")
         }
+    }
+
+    /// Sends the current phase and token totals to the page (all of `core`, as the page replaces it whole).
+    private func pushCore() {
+        let d = coreState.display()
+        let fraction = ringFraction(today: tokensToday, max: config.tokenRingMax ?? tokensMax7)
+        hud?.send(["core": [
+            "phase": d.phase.rawValue,
+            "workingCount": d.workingCount,
+            "since": d.since.map { $0.timeIntervalSince1970 } ?? NSNull(),
+            "project": d.project ?? NSNull(),
+            "tokensLabel": formatTokens(tokensToday),
+            "ringFraction": fraction,
+        ] as [String: Any]])
+    }
+
+    /// Sessions that ended without a SessionEnd are dropped every 30 s; token reading runs only while visible.
+    private func startCoreTimers() {
+        scanner = TranscriptScanner(root: URL(fileURLWithPath: home + "/.claude/projects", isDirectory: true)) { [weak self] today, max7 in
+            guard let self else { return }
+            self.tokensToday = today
+            self.tokensMax7 = max7
+            self.pushCore()
+        }
+        let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.coreState.prune(now: Date(), isAlive: { kill($0, 0) == 0 })
+                self.pushCore()
+            }
+        }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        pruneTimer = t
+    }
+
+    private func setScanning(_ on: Bool) {
+        scanTimer?.invalidate()
+        scanTimer = nil
+        guard on else { return }
+        scanner?.scanNow()
+        let t = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scanner?.scanNow() }
+        }
+        t.tolerance = 2
+        RunLoop.main.add(t, forMode: .common)
+        scanTimer = t
     }
 
     private func configFileChanged() {
@@ -59,6 +117,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         } else if change.scaleChanged {
             hud?.setScale(config.scale)
         }
+        if change.tokenRingMaxChanged { pushCore() }
         if change.launchAtLoginChanged { applyLaunchAtLogin() }
     }
 
@@ -86,6 +145,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         hud = nil
         monitor?.stop()
         monitor = nil
+        setScanning(false)
         webWatcher?.stop()
         webWatcher = nil
     }
@@ -119,6 +179,11 @@ final class AppController: NSObject, NSApplicationDelegate {
             let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale,
                                            stateFile: Paths.stateFile(home: home))
             self.hud = hud
+            hud.onMessage = { [weak self] msg in
+                guard let self, msg["type"] as? String == "core.ack" else { return }
+                self.coreState.acknowledge()
+                self.pushCore()
+            }
             loggedStart = false // the new page runs in a new web process; log a fresh start line
             watchWebRoot()
             connectVisibility(hud: hud, displayID: placement.screenID)
@@ -134,10 +199,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func connectVisibility(hud: HUDWindowController, displayID: UInt32) {
         let monitor = VisibilityMonitor(displayID: displayID)
         self.monitor = monitor
-        monitor.onChange = { [weak hud] visible in
+        monitor.onChange = { [weak hud, weak self] visible in
             guard let hud else { return }
             hud.call("window.hud && window.hud.setVisible(\(visible))")
             hud.mouseTracker.isEnabled = visible
+            self?.setScanning(visible)
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
         hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }
@@ -145,12 +211,14 @@ final class AppController: NSObject, NSApplicationDelegate {
             guard let self, let hud, let monitor else { return }
             // A reloaded page starts visible; tell it if it should not be.
             if !monitor.isVisible { hud.call("window.hud && window.hud.setVisible(false)") }
+            self.pushCore() // a new page starts without the session state
             if !self.loggedStart {
                 self.loggedStart = true
                 Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
             }
         }
         monitor.start()
+        setScanning(monitor.isVisible)
     }
 
     @objc private func reloadHUD() { hud?.reload() }

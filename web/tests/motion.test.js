@@ -24,3 +24,14 @@ test('ping grows and fades out each cycle', () => {
   near(ping(0).opacity, 0.9);
   assert.ok(ping(1.7).opacity < 0.1 && ping(1.7).scale > 3);
 });
+
+import { corePulse } from '../js/motion.js';
+test('the core breathes when idle, blinks when it needs attention, flashes once when finished', () => {
+  near(corePulse('idle', 0, 5).scale, 0.9);
+  near(corePulse('idle', 2.4, 5).scale, 1.06);
+  assert.equal(corePulse('attention', 0.1, 5).opacity, 1);
+  assert.ok(corePulse('attention', 0.7, 5).opacity < 0.5);
+  assert.ok(corePulse('finished', 0, 0.1).scale > 1.2);
+  assert.deepEqual(corePulse('finished', 0, 2), { scale: 1.06, opacity: 1, settled: true });
+  assert.deepEqual(corePulse('stalled', 0, 2), { scale: 1, opacity: 1, settled: true });
+});

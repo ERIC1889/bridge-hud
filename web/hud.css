@@ -44,6 +44,14 @@ body.standalone { background: #030712; }
 [data-core][data-phase="attention"] [data-ring] .s2{stroke:var(--amb)}
 [data-core][data-phase="attention"] .corelab .st{color:var(--amb)}
 
+[data-core][data-phase="attention"] [data-ring] .pulse{fill:url(#cgm)}
+[data-core][data-phase="stalled"]{opacity:.55}
+.corelab .pj,.corelab .cnt,.corelab .tk{max-width:22em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.corelab .el:empty,.corelab .pj:empty,.corelab .cnt:empty{display:none}
+.corelab .pj{font-size:1.05em;color:#fff}
+.corelab .tk{margin-top:.3em}
+.folded .corelab .st{opacity:1 !important}
+
 /* placeholder values are marked so they are not mistaken for the real thing */
 .sample-tag{margin-left:.9em;font-weight:400;letter-spacing:.08em;opacity:.55}
 .sample-tag.solo{position:absolute;left:0;top:100%;margin:.2em 0 0}

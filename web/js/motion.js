@@ -22,24 +22,74 @@ export function ping(t) {
   return { scale: 1 + 2.2 * (1 - (1 - u) ** 2), opacity: 0.9 * (1 - u) };
 }
 
+// The core's centre light by phase. `age` is seconds since the phase began.
+// settled: nothing moves any more, so the ticker may stop for it.
+export const FLASH_S = 0.9;
+export function corePulse(phase, t, age) {
+  switch (phase) {
+    case 'idle': {
+      const u = ease(cycle(t, 4.8));
+      return { scale: 0.9 + 0.16 * u, opacity: 0.85 + 0.15 * u };
+    }
+    case 'working':
+      return pulse(t);
+    case 'attention':
+      return { scale: 1, opacity: cycle(t, 1.2) < 0.5 ? 1 : 0.25 };
+    case 'finished':
+      if (age < FLASH_S) {
+        const u = age / FLASH_S;
+        return { scale: 1.06 + 0.5 * (1 - u) ** 2, opacity: 1 };
+      }
+      return { scale: 1.06, opacity: 1, settled: true };
+    default:
+      return { scale: 1, opacity: 1, settled: true };
+  }
+}
+
 function spinPeriod(el) {
   return el.classList.contains('fast') ? 7 : el.classList.contains('rev') ? 30 : 48;
 }
 
 // Parts inside a folded unit are not shown, so they are left alone.
 const LIVE = '.unit:not(.folded) ';
-export const MOVING = LIVE + ':is(.spin,.pulse,.bars,.ping)';
+// The core stops moving when its phase has settled (finished after the flash, stalled).
+export const MOVING = LIVE + ':is(.spin,.pulse,.bars,.ping):not([data-core][data-settled] *):not([data-core][data-phase=stalled] *)';
+
+function coreFrame(core, t) {
+  const phase = core.dataset.phase;
+  const working = phase === 'working';
+  const p = corePulse(phase, t, t - Number(core.dataset.phaseAt || 0));
+  for (const el of core.querySelectorAll('.pulse')) {
+    el.style.transform = 'scale(' + p.scale.toFixed(3) + ')';
+    el.style.opacity = p.opacity.toFixed(3);
+  }
+  if (working) {
+    for (const el of core.querySelectorAll('.spin')) {
+      el.style.transform = 'rotate(' + spinDeg(t, spinPeriod(el), el.classList.contains('rev')).toFixed(2) + 'deg)';
+    }
+    for (const g of core.querySelectorAll('.bars')) {
+      [...g.children].forEach((el, i) => { el.style.transform = 'scaleY(' + barScale(t, i).toFixed(3) + ')'; });
+    }
+  }
+  const st = core.querySelector('.st');
+  if (st) st.style.opacity = phase === 'attention' ? p.opacity.toFixed(2) : '';
+  if (p.settled) core.dataset.settled = '';
+}
 
 function frame(scene, t) {
+  for (const core of scene.querySelectorAll('.unit:not(.folded) [data-core]:not([data-settled])')) coreFrame(core, t);
   for (const el of scene.querySelectorAll(LIVE + '.spin')) {
+    if (el.closest('[data-core]')) continue;
     el.style.transform = 'rotate(' + spinDeg(t, spinPeriod(el), el.classList.contains('rev')).toFixed(2) + 'deg)';
   }
   for (const el of scene.querySelectorAll(LIVE + '.pulse')) {
+    if (el.closest('[data-core]')) continue;
     const p = pulse(t);
     el.style.transform = 'scale(' + p.scale.toFixed(3) + ')';
     el.style.opacity = p.opacity.toFixed(3);
   }
   for (const g of scene.querySelectorAll(LIVE + '.bars')) {
+    if (g.closest('[data-core]')) continue;
     [...g.children].forEach((el, i) => { el.style.transform = 'scaleY(' + barScale(t, i).toFixed(3) + ')'; });
   }
   for (const el of scene.querySelectorAll(LIVE + '.ping')) {
@@ -53,7 +103,10 @@ let timer = null;
 
 export function startMotion(scene) {
   if (timer !== null) return;
-  const tick = () => frame(scene, performance.now() / 1000);
+  const tick = () => {
+    frame(scene, performance.now() / 1000);
+    if (timer !== null && scene.querySelector(MOVING) === null) stopMotion(); // everything has settled
+  };
   tick();
   timer = setInterval(tick, TICK_MS);
 }

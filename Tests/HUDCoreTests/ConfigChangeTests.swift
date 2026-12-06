@@ -21,4 +21,11 @@ import Testing
         #expect(c.launchAtLoginChanged)
         #expect(!c.recreateWindow)
     }
+    @Test func tokenRingMaxChangeIsDetectedWithoutRecreatingTheWindow() {
+        let c = ConfigChange(from: .default, to: Config(tokenRingMax: 5_000_000))
+        #expect(c.tokenRingMaxChanged)
+        #expect(!c.isEmpty)
+        #expect(!c.recreateWindow)
+        #expect(!ConfigChange(from: Config(tokenRingMax: 5), to: Config(tokenRingMax: 5)).tokenRingMaxChanged)
+    }
 }
