@@ -1,4 +1,4 @@
-:root { --safe-top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
+:root { --top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body.standalone { background: #030712; }
 

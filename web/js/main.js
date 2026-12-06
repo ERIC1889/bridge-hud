@@ -1,5 +1,5 @@
 import { post, onUpdate, onBoot, onSetVisible } from './bridge.js';
-import { fontSizePx } from './layout.js';
+import { layoutMetrics, DEFAULT_SCALE } from './layout.js';
 import { typedLength, MS_PER_CHAR } from './typing.js';
 import { SAMPLE } from './sample.js';
 import * as briefing from './widgets/briefing.js';
@@ -27,11 +27,13 @@ let typingTimer = null;
 function applyLayout() {
   const { safeTop, safeBottom, safeLeft, safeRight } = state.env;
   const root = document.documentElement.style;
-  root.setProperty('--safe-top', safeTop + 'px');
   root.setProperty('--safe-bottom', safeBottom + 'px');
   root.setProperty('--safe-left', safeLeft + 'px');
   root.setProperty('--safe-right', safeRight + 'px');
-  scene.style.fontSize = fontSizePx(window.innerWidth, window.innerHeight, { top: safeTop, bottom: safeBottom }) + 'px';
+  const { fontPx, top } = layoutMetrics(window.innerWidth, window.innerHeight,
+    { top: safeTop, bottom: safeBottom }, state.env.scale ?? DEFAULT_SCALE);
+  root.setProperty('--top', top + 'px');
+  scene.style.fontSize = fontPx + 'px';
 }
 
 // --- widgets ----------------------------------------------------------

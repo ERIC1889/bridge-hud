@@ -22,12 +22,14 @@ final class HUDWindowController: NSObject {
     private(set) var panel: NSPanel
     private let webView: WKWebView
     private var placement: HUDPlacement
+    private let scale: Double
     private let proxy = MessageProxy()
     private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
 
-    init(placement: HUDPlacement, webRoot: URL) {
+    init(placement: HUDPlacement, webRoot: URL, scale: Double) {
         self.placement = placement
+        self.scale = scale
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(SchemeHandler(root: webRoot), forURLScheme: SchemeHandler.scheme)
@@ -128,6 +130,7 @@ final class HUDWindowController: NSObject {
         send(["env": [
             "safeTop": placement.safeTop, "safeBottom": placement.safeBottom,
             "safeLeft": placement.safeLeft, "safeRight": placement.safeRight,
+            "scale": scale,
         ]])
     }
 }

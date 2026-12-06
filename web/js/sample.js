@@ -1,8 +1,10 @@
+import { DEFAULT_SCALE } from './layout.js';
+
 // Example values from the approved mockup. Shown until the app sends the real thing.
 const now = Date.now();
 
 export const SAMPLE = {
-  env: { safeTop: 39, safeBottom: 83, safeLeft: 0, safeRight: 0 },
+  env: { safeTop: 39, safeBottom: 83, safeLeft: 0, safeRight: 0, scale: DEFAULT_SCALE },
   briefing: { text: '좋은 오후입니다. 오늘 일정은 두 건, 이어서 할 일은 한 건입니다.', delayMs: 500 },
   dial: { hours: 12, minutes: 10, day: '02', weekday: 'WEDNESDAY' },
   today: {

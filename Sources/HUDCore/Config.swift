@@ -4,22 +4,34 @@ public struct Config: Codable, Equatable, Sendable {
     public var webRoot: String?
     public var launchAtLogin: Bool
     public var tokenRingMax: Int?
+    /// Overall HUD size factor, kept within `scaleRange`.
+    public var scale: Double
 
-    public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil) {
+    public static let defaultScale: Double = 0.85
+    public static let scaleRange: ClosedRange<Double> = 0.7...1.0
+
+    public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil,
+                scale: Double = Config.defaultScale) {
         self.webRoot = webRoot
         self.launchAtLogin = launchAtLogin
         self.tokenRingMax = tokenRingMax
+        self.scale = Config.clampScale(scale)
     }
 
     public static let `default` = Config()
 
-    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax }
+    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale }
+
+    private static func clampScale(_ v: Double) -> Double {
+        min(scaleRange.upperBound, max(scaleRange.lowerBound, v))
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         webRoot = try c.decodeIfPresent(String.self, forKey: .webRoot)
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
         tokenRingMax = try c.decodeIfPresent(Int.self, forKey: .tokenRingMax)
+        scale = Config.clampScale(try c.decodeIfPresent(Double.self, forKey: .scale) ?? Config.defaultScale)
     }
 
     /// `nil` data means the file does not exist: defaults, no problem.

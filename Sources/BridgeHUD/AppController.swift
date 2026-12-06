@@ -47,7 +47,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         if let hud {
             hud.apply(placement: placement)
         } else {
-            hud = HUDWindowController(placement: placement, webRoot: webRoot)
+            hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale)
         }
     }
 

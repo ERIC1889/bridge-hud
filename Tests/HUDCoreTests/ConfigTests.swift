@@ -21,4 +21,15 @@ import Foundation
         #expect(r.config == .default)
         #expect(r.problem == "설정 파일을 읽을 수 없습니다")
     }
+    @Test func scaleDefaultsAndIsClamped() {
+        func scale(_ json: String?) -> Double {
+            Config.load(from: json.map { Data($0.utf8) }).config.scale
+        }
+        #expect(scale(nil) == 0.85)
+        #expect(scale("{}") == 0.85)
+        #expect(scale(#"{"scale": 0.9}"#) == 0.9)
+        #expect(scale(#"{"scale": 0.2}"#) == 0.7)
+        #expect(scale(#"{"scale": 3}"#) == 1.0)
+        #expect(Config(scale: 5).scale == 1.0)
+    }
 }
