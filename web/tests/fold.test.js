@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOLD_IDS, cleanFolds, toggleFold, rendersWhileFolded } from '../js/fold.js';
 
-test('the six foldable units', () => {
+test('the eight foldable units', () => {
   assert.deepEqual(FOLD_IDS, ['briefing', 'today', 'carryon', 'captures', 'fixture', 'core', 'log', 'debrief']);
 });
 test('cleanFolds keeps known names once, in the fixed order', () => {

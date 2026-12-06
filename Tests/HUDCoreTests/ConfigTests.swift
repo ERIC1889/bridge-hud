@@ -39,6 +39,11 @@ import Foundation
         #expect(loaded.config.scale == 0.8)
         #expect(loaded.config.projects == [Project(name: "Example / 백엔드", path: "~/dev/example")])
     }
+    @Test func aProjectWhoseRecordsWouldLandInAnothersFileIsSkipped() {
+        // "A/B" and "A:B" are written to the same journal file, and so are "web" and "Web" on this disk.
+        let json = #"{"projects":[{"name":"A/B","path":"/1"},{"name":"A:B","path":"/2"},{"name":"web","path":"/3"},{"name":"Web","path":"/4"},{"name":"api.","path":"/5"},{"name":"api","path":"/6"},{"name":"C","path":"/7"}]}"#
+        #expect(Config.load(from: Data(json.utf8)).config.projects.map(\.name) == ["A/B", "web", "api.", "C"])
+    }
     @Test func gitFolderCanDifferFromTheFolderToOpen() {
         let json = #"{"projects":[{"name":"A","path":"~/dev/a","git":"~/dev/a/server"},{"name":"B","path":"/b","git":" api "},{"name":"C","path":"/c"},{"name":"D","path":"/d","git":"  "},{"name":"E","path":"/e","git":7},{"name":"F","path":"/f","git":"/elsewhere/f"},{"name":"G","path":"/g","git":"/g"}]}"#
         let ps = Config.load(from: Data(json.utf8)).config.projects

@@ -98,11 +98,16 @@ public struct Config: Codable, Equatable, Sendable {
 
     private static func cleanProjects(_ list: [Project]) -> [Project] {
         var seen = Set<String>()
+        // Two names that are written to the same journal file ("A/B" and "A:B", "web" and "Web" on a disk that
+        // does not tell capitals apart) would show and send each other's records: the first one stays.
+        var files = Set<String>()
         var result: [Project] = []
         for item in list {
             let name = String(item.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxProjectNameLength))
             let path = item.path.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, !path.isEmpty, seen.insert(name).inserted else { continue }
+            guard !name.isEmpty, !path.isEmpty, !seen.contains(name),
+                  files.insert(Journal.fileName(for: name).lowercased()).inserted else { continue }
+            seen.insert(name)
             let git = item.git?.trimmingCharacters(in: .whitespacesAndNewlines)
             result.append(Project(name: name, path: path, git: (git ?? "").isEmpty || git == path ? nil : git))
             if result.count == maxProjects { break }

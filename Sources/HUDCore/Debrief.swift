@@ -35,6 +35,8 @@ public enum Debrief {
     /// The newest records that go into one request when a journal is very long.
     public static let maxRecords = 3000
     public static let maxAnswerBytes = 200_000
+    /// The start of the name of a run's folder in the temporary folder.
+    public static let tempPrefix = "bridge-hud-debrief-"
 
     /// `~/.config/bridge-hud/debrief/<project>/`
     public static func dir(home: String, project: String) -> URL {
@@ -84,15 +86,18 @@ public enum Debrief {
     /// The newest debrief in `dir`, by the time in its file name; nil when there is none that can be read.
     public static func latest(in dir: URL, calendar: Calendar) -> DebriefFile? {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        // Of two written in the same minute the one with the higher number ("… 2.md") is the newer.
-        var best: (at: Date, number: Int, name: String, kind: DebriefKind)?
+        // Of two written in the same minute the one written later is the newer (the names do not say which when
+        // the kinds differ); written at the same instant, the one with the higher number ("… 2.md").
+        var best: (at: Date, modified: Date, number: Int, name: String, kind: DebriefKind)?
         for name in names where name.hasSuffix(".md") && name.count > 17 {
             let stamp = Array(name.prefix(16))
             guard stamp[10] == " ", let kind = DebriefKind.allCases.first(where: { name.dropFirst(17).hasPrefix($0.label) }),
                   let at = Journal.date(day: String(stamp[0..<10]), time: String(stamp[11..<16]).replacingOccurrences(of: ".", with: ":"),
                                         calendar: calendar) else { continue }
             let number = Int(name.dropFirst(17 + kind.label.count).dropLast(3).trimmingCharacters(in: .whitespaces)) ?? 1
-            if best == nil || (at, number) > (best!.at, best!.number) { best = (at, number, name, kind) }
+            let modified = (try? dir.appendingPathComponent(name).resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            if best == nil || (at, modified, number) > (best!.at, best!.modified, best!.number) { best = (at, modified, number, name, kind) }
         }
         guard let best else { return nil }
         let url = dir.appendingPathComponent(best.name)
@@ -108,10 +113,12 @@ public enum Debrief {
     }
 
     /// git's arguments for the commit list: day and subject of the current branch's commits, newest first.
+    /// The day is the committer's, the one "--since" goes by. Only commits that touched the folder git runs in
+    /// count: a project folder inside a larger repository does not send that repository's subjects.
     public static func logArguments(since: Date?) -> [String] {
-        var args = ["log", "-n", String(maxCommits), "--no-show-signature", "--date=short", "--pretty=tformat:%ad%x09%s"]
+        var args = ["log", "-n", String(maxCommits), "--no-show-signature", "--date=short", "--pretty=tformat:%cd%x09%s"]
         if let since { args.append("--since=" + ISO8601DateFormatter().string(from: since)) }
-        return args
+        return args + ["--", "."]
     }
 
     /// The commits in git's answer to `logArguments`, oldest first.
@@ -199,12 +206,56 @@ public enum Debrief {
         return env
     }
 
+    /// Codex's own switches (`codex features list`) for what it can do besides writing: run commands, look at
+    /// pictures on this Mac, use the account's connected apps and plugins, start other agents, drive a browser or
+    /// the screen, make pictures, read its memories. All are switched off for a debrief.
+    public static let codexOff = ["shell_tool", "unified_exec", "view_image", "apps", "plugins", "multi_agent",
+                                  "browser_use", "computer_use", "image_generation", "memories"]
+
     /// Without a screen, read-only, in the empty folder `work`, nothing kept in Codex's own history, the user's
-    /// Codex settings left out (their tools and servers have no part in this); the request comes on standard input
-    /// and the last message goes to `answer`.
+    /// Codex settings left out (their tools and servers have no part in this), its tools and web search switched
+    /// off; the request comes on standard input, the last message goes to `answer`, and what it did is printed
+    /// as a list of events (`toolUse` reads it).
+    /// "read-only" only stops writing: a command Codex ran could still read any file here. That is why the tools
+    /// are switched off, and why the events are checked afterwards. The switches are given as settings, not as
+    /// "--disable": a name a later Codex no longer knows is then passed over instead of stopping the run.
     public static func codexArguments(work: URL, answer: URL) -> [String] {
-        ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--color", "never",
-         "-C", work.path, "-o", answer.path, "-"]
+        ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--color", "never", "--json"]
+            + codexOff.flatMap { ["-c", "features.\($0)=false"] }
+            + ["-c", #"web_search="disabled""#, "-C", work.path, "-o", answer.path, "-"]
+    }
+
+    /// What Codex did in a run: `items` things in all, `tools` of them something other than writing and thinking.
+    public struct ToolUse: Equatable, Sendable {
+        public var items: Int
+        public var tools: Int
+        public init(items: Int, tools: Int) {
+            self.items = items
+            self.tools = tools
+        }
+    }
+
+    /// The kinds of item that are writing and thinking. Anything else (a command, a web search, a file change, a
+    /// call to a connected tool, a kind this build does not know) counts as a tool.
+    static let quietItems: Set<String> = ["agent_message", "reasoning", "todo_list", "error"]
+
+    /// Reads the events `codex exec --json` printed, one JSON object a line. Lines that are not events are passed over.
+    public static func toolUse(events: String) -> ToolUse {
+        var kinds: [String: String] = [:] // item id → kind; an item is named when it starts and when it ends
+        var nameless = 0
+        for line in events.split(whereSeparator: \.isNewline) {
+            guard let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  let type = object["type"] as? String, type.hasPrefix("item."),
+                  let item = object["item"] as? [String: Any],
+                  let kind = (item["type"] ?? item["item_type"]) as? String else { continue }
+            if let id = item["id"] as? String {
+                kinds[id] = kind
+            } else {
+                nameless += 1
+                kinds["nameless \(nameless)"] = kind
+            }
+        }
+        return ToolUse(items: kinds.count, tools: kinds.values.filter { !quietItems.contains($0) }.count)
     }
 }
 
@@ -277,6 +328,10 @@ public enum DebriefView {
                 add("p", line) // code keeps its lines
             } else if line.count >= 3, line.allSatisfy({ "-*_ ".contains($0) }) {
                 flush() // a rule
+            } else if line.hasPrefix("|") {
+                // A table: each row is a line of its own, the line of dashes under the head is dropped.
+                let cells = line.split(separator: "|").map { plain(String($0)) }.filter { !$0.isEmpty }
+                add("p", line.allSatisfy { "|-: ".contains($0) } ? "" : cells.joined(separator: " / "))
             } else if line.hasPrefix("#") {
                 add("h", plain(String(line.drop { $0 == "#" })))
             } else if ["- ", "* ", "+ ", "• "].contains(where: line.hasPrefix) {

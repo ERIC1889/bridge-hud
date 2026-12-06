@@ -154,14 +154,28 @@ private func scratch() -> URL {
         #expect(latest.url.lastPathComponent == "2026-12-07 14.32 포트폴리오용 2.md")
         #expect(latest.kind == .portfolio && latest.at == at(12, 7, 14, 32))
         #expect(latest.records == nil && latest.body == "같은 분에 한 번 더")
+        // Two kinds written in the same minute: the one written later is the newer, whatever its name.
+        try save("2026-12-08 10.00 회고용.md", "회고")
+        try save("2026-12-08 10.00 포트폴리오용.md", "포트폴리오")
+        func touch(_ name: String, _ offset: TimeInterval) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000 + offset)],
+                                                  ofItemAtPath: dir.appendingPathComponent(name).path)
+        }
+        try touch("2026-12-08 10.00 회고용.md", 0)
+        try touch("2026-12-08 10.00 포트폴리오용.md", 40)
+        #expect(Debrief.latest(in: dir, calendar: seoul)?.body == "포트폴리오")
+        try touch("2026-12-08 10.00 회고용.md", 80)
+        #expect(Debrief.latest(in: dir, calendar: seoul)?.body == "회고")
     }
 
     @Test func commitsCountFromTheDayOfTheFirstRecord() {
         #expect(Debrief.since(records, calendar: seoul) == at(12, 6, 0, 0))
         #expect(Debrief.since([], calendar: seoul) == nil)
         let args = Debrief.logArguments(since: at(12, 6, 0, 0))
-        #expect(args == ["log", "-n", "300", "--no-show-signature", "--date=short", "--pretty=tformat:%ad%x09%s", "--since=2026-12-05T15:00:00Z"])
-        #expect(Debrief.logArguments(since: nil).count == 6)
+        // The day is the day the commit landed here, and only commits that touched this folder count: a project
+        // folder inside a larger repository does not send that repository's subjects.
+        #expect(args == ["log", "-n", "300", "--no-show-signature", "--date=short", "--pretty=tformat:%cd%x09%s", "--since=2026-12-05T15:00:00Z", "--", "."])
+        #expect(Debrief.logArguments(since: nil) == ["log", "-n", "300", "--no-show-signature", "--date=short", "--pretty=tformat:%cd%x09%s", "--", "."])
         let commits = Debrief.commits(from: "2026-12-07\tfix: 둘째\n2026-12-06\tfeat: 첫째\twith a tab\nnot a commit line\n\n2026-12-06\t\n")
         #expect(commits == [Commit(day: "2026-12-06", subject: "feat: 첫째 with a tab"), Commit(day: "2026-12-07", subject: "fix: 둘째")])
     }
@@ -190,7 +204,7 @@ private func scratch() -> URL {
         #expect(Debrief.clean(String(repeating: "가", count: 100_000))?.utf8.count ?? 0 <= Debrief.maxAnswerBytes)
     }
 
-    @Test func theToolIsFoundAndRunReadOnlyInAnEmptyFolder() {
+    @Test func theToolIsFoundAndRunWithItsToolsSwitchedOff() {
         #expect(Debrief.toolPath(home: "/Users/u") { $0 == "/usr/local/bin/codex" } == "/usr/local/bin/codex")
         #expect(Debrief.toolPath(home: "/Users/u") { $0 == "/Users/u/.local/bin/codex" } == "/Users/u/.local/bin/codex")
         #expect(Debrief.toolPath(home: "/Users/u") { _ in false } == nil)
@@ -198,8 +212,46 @@ private func scratch() -> URL {
         #expect(env["PATH"] == "/opt/x/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
         #expect(env["HOME"] == "/Users/u")
         let args = Debrief.codexArguments(work: URL(fileURLWithPath: "/t/work"), answer: URL(fileURLWithPath: "/t/answer.md"))
-        #expect(args == ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--color", "never",
-                         "-C", "/t/work", "-o", "/t/answer.md", "-"])
+        #expect(Array(args.prefix(9)) == ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+                                          "--color", "never", "--json"])
+        #expect(Array(args.suffix(5)) == ["-C", "/t/work", "-o", "/t/answer.md", "-"])
+        // Every switch is a "-c key=value" pair: a name a later Codex no longer knows is passed over, not an error.
+        let switches = Array(args.dropFirst(9).dropLast(5))
+        let pairs = stride(from: 0, to: switches.count, by: 2).map { Array(switches[$0..<min($0 + 2, switches.count)]) }
+        #expect(pairs.allSatisfy { $0.count == 2 && $0[0] == "-c" })
+        let values = pairs.map { $0.last ?? "" }
+        #expect(values == Debrief.codexOff.map { "features.\($0)=false" } + [#"web_search="disabled""#])
+        for name in ["shell_tool", "unified_exec", "view_image", "apps", "plugins", "multi_agent"] { #expect(Debrief.codexOff.contains(name)) }
+    }
+
+    @Test func whatCodexDidBesidesWritingIsReadFromItsEvents() {
+        let quiet = [
+            #"{"type":"thread.started","thread_id":"t"}"#,
+            #"{"type":"turn.started"}"#,
+            #"{"type":"item.started","item":{"id":"item_0","type":"reasoning","text":"생각"}}"#,
+            #"{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"생각"}}"#,
+            #"{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"글"}}"#,
+            #"{"type":"item.completed","item":{"id":"item_2","type":"todo_list","items":[]}}"#,
+            #"{"type":"turn.completed","usage":{"input_tokens":1}}"#,
+        ].joined(separator: "\n")
+        #expect(Debrief.toolUse(events: quiet) == Debrief.ToolUse(items: 3, tools: 0))
+        let busy = quiet + "\n" + [
+            #"{"type":"item.started","item":{"id":"item_3","type":"command_execution","command":"ls"}}"#,
+            #"{"type":"item.completed","item":{"id":"item_3","type":"command_execution","command":"ls","exit_code":0}}"#,
+            #"{"type":"item.completed","item":{"id":"item_4","item_type":"web_search","query":"x"}}"#,
+            #"{"type":"item.started","item":{"id":"item_5","type":"something_new"}}"#,
+            "not json",
+            #"{"type":"item.completed","item":"not an object"}"#,
+            "",
+        ].joined(separator: "\n")
+        // A kind this build does not know counts as a tool: only writing and thinking are let through.
+        #expect(Debrief.toolUse(events: busy) == Debrief.ToolUse(items: 6, tools: 3))
+        #expect(Debrief.toolUse(events: "") == Debrief.ToolUse(items: 0, tools: 0))
+    }
+
+    @Test func aTableIsReadRowByRow() {
+        let blocks = DebriefView.blocks("| 항목 | 값 |\n|---|:--:|\n| 첫 응답 | **0.8초** |\n\n끝")
+        #expect(blocks == [["kind": "p", "text": "항목 / 값"], ["kind": "p", "text": "첫 응답 / 0.8초"], ["kind": "p", "text": "끝"]])
     }
 
     @Test func theTextIsReadAsHeadingsParagraphsAndItems() {
@@ -290,6 +342,34 @@ private func scratch() -> URL {
         let result = ToolRun.run("/bin/sleep", ["30"], environment: env, timeout: 0.3)
         #expect(result == ToolRun.Result(status: nil, timedOut: true))
         #expect(Date().timeIntervalSince(started) < 5)
+    }
+
+    @Test func whatTheToolPrintsGoesToTheFileWhenOneIsGiven() throws {
+        let dir = scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let out = dir.appendingPathComponent("out.txt")
+        #expect(ToolRun.run("/bin/sh", ["-c", "echo hello; echo problem >&2"], output: out, environment: env, timeout: 5).status == 0)
+        #expect(try String(contentsOf: out, encoding: .utf8) == "hello\n")
+    }
+
+    @Test func aToolThatWillNotStopIsKilledWithItsHelpers() throws {
+        let dir = scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let pidFile = dir.appendingPathComponent("helper.pid")
+        // Both the tool and its helper ignore the polite stop.
+        let script = "trap '' TERM; /bin/sleep 30 & echo $! > '\(pidFile.path)'; wait"
+        let result = ToolRun.run("/bin/sh", ["-c", script], environment: env, timeout: 0.5)
+        #expect(result == ToolRun.Result(status: nil, timedOut: true))
+        let helper = try #require(Int32(try String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        var gone = false
+        for _ in 0..<40 where !gone {
+            gone = kill(helper, 0) != 0
+            if !gone { usleep(50_000) }
+        }
+        #expect(gone)
+        if !gone { kill(helper, SIGKILL) }
     }
 
     @Test func theInputFileIsItsStandardInputAndItRunsInTheFolder() throws {

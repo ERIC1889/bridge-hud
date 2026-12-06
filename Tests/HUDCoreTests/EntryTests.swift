@@ -95,7 +95,7 @@ private func scratch() -> URL {
         let items = (1...60).map { MemoQueue.Item(text: "메모 \($0)", at: at(7, 10, 0).addingTimeInterval(Double($0) * 60)) }
         let kept = items.reduce(into: [MemoQueue.Item]()) { $0 = RecentMemos.adding($1, to: $0) }
         #expect(kept.count == 50 && kept.first?.text == "메모 11" && kept.last?.text == "메모 60")
-        let calendar = Calendar.current
+        let calendar = seoul
         let now = at(7, 10, 0).addingTimeInterval(61 * 60)
         let rows = RecentMemos.rows(kept, waiting: [items[59], items[57]], now: now, calendar: calendar)
         #expect(rows.map { $0["text"] as? String } == ["메모 60", "메모 59", "메모 58"])

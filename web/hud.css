@@ -130,7 +130,7 @@ body.standalone { background: #030712; }
 .b-p+p,.b-li+.b-p,.b-li+.b-h{margin-top:.45em}
 .b-h+p{margin-top:.2em}
 .lab.link{color:var(--h1);cursor:pointer}
-.lab.said{color:var(--amb)}
+.lab.said{color:var(--h1)}
 .debrief .busy .mover{position:relative;flex:none;display:block;width:1.5em;height:1.5em} /* in the line */
 .debrief .busy svg{display:block;width:100%;height:100%;overflow:visible}
 .debrief .src{min-height:1.3em}
@@ -153,7 +153,7 @@ body.standalone { background: #030712; }
 .memos{margin-top:.8em;width:16.4em}
 .memos .ent{font-size:1em;margin-top:.36em;gap:.7em}
 .memos .ent .kind{width:auto}
-.memos .ent.wait .w{color:var(--amb)}
+.memos .ent.wait .w{color:var(--h1)}
 
 /* moving parts: HTML layers above their widget's still drawing, each drawn once (glow included) and then only
    turned, scaled or faded by the compositor at the display's rate: nothing is repainted while they move */

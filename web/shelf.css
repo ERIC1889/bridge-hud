@@ -17,4 +17,4 @@
   border:.07em solid rgba(214,236,255,.3);border-radius:0;outline:none;user-select:text;-webkit-user-select:text;cursor:text}
 .slog .sin::placeholder{color:rgba(214,236,255,.5)}
 .slog .sin:focus{border-color:var(--h1)}
-.slog .snote{min-height:1.3em;margin-top:.35em;font-size:.82em;color:var(--amb)}
+.slog .snote{min-height:1.3em;margin-top:.35em;font-size:.82em;color:var(--h1)}

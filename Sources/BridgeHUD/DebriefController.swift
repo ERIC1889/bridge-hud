@@ -3,12 +3,13 @@ import HUDCore
 
 /// The Debrief widget: Codex writes a text from the project's records and commit subjects, only when one of the
 /// two buttons is pressed. The text is saved, shown and copied to the clipboard.
-/// What leaves this Mac is the request to Codex and nothing else: the project's name, its records, and the day
-/// and subject of its commits. The log gets fixed words and numbers only.
+/// What is given to Codex is the request and nothing else: the project's name, its records, and the day and
+/// subject of its commits. Codex's tools are switched off, and a run in which it used one anyway is thrown away.
+/// The log gets fixed words and numbers only.
 @MainActor
 final class DebriefController {
     private enum Outcome: Sendable {
-        case text(String)
+        case text(String, events: Int)
         case noCodex(String)
         case failed(String)
     }
@@ -26,6 +27,16 @@ final class DebriefController {
     init(home: String, deliver: @escaping ([String: Any]) -> Void) {
         self.home = home
         self.deliver = deliver
+        Self.clearLeftovers()
+    }
+
+    /// A run cut short by the app quitting leaves its folder behind, with the request in it.
+    private static func clearLeftovers() {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory
+        for name in (try? fm.contentsOfDirectory(atPath: temp.path)) ?? [] where name.hasPrefix(Debrief.tempPrefix) {
+            try? fm.removeItem(at: temp.appendingPathComponent(name))
+        }
     }
 
     func setProject(_ project: Project?, records: [Record]) {
@@ -68,9 +79,9 @@ final class DebriefController {
         project.flatMap { Debrief.latest(in: Debrief.dir(home: home, project: $0.name), calendar: .current) }
     }
 
-    /// "전체 보기": the saved text opens in the Mac's app for Markdown files.
+    /// "파일 열기": the saved text opens in the Mac's app for Markdown files, also while a run is in progress.
     private func open() {
-        guard running == nil, let latest else { return }
+        guard let latest else { return }
         Log.write(NSWorkspace.shared.open(latest.url) ? "debrief open" : "debrief open failed")
     }
 
@@ -116,9 +127,9 @@ final class DebriefController {
         guard let tool = Debrief.toolPath(home: home, exists: { fm.isExecutableFile(atPath: $0) }) else { return .noCodex("missing") }
         let environment = Debrief.environment(base: ProcessInfo.processInfo.environment, tool: tool)
         let login = ToolRun.run(tool, ["login", "status"], environment: environment, timeout: 15)
-        guard login.status == 0 else { return .noCodex(login.timedOut ? "logincheck" : "login") }
+        guard login.status == 0 else { return .noCodex(login.timedOut ? "logincheck" : login.status == nil ? "start" : "login") }
 
-        let root = fm.temporaryDirectory.appendingPathComponent("bridge-hud-debrief-\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent(Debrief.tempPrefix + UUID().uuidString, isDirectory: true)
         let work = root.appendingPathComponent("work", isDirectory: true)
         defer { try? fm.removeItem(at: root) }
         do {
@@ -129,14 +140,23 @@ final class DebriefController {
                 return .failed("temp")
             }
             let answer = root.appendingPathComponent("answer.md")
-            let run = ToolRun.run(tool, Debrief.codexArguments(work: work, answer: answer), input: requestFile, directory: work,
-                                  environment: environment, timeout: Debrief.timeout)
+            let events = root.appendingPathComponent("events.jsonl")
+            let run = ToolRun.run(tool, Debrief.codexArguments(work: work, answer: answer), input: requestFile, output: events,
+                                  directory: work, environment: environment, timeout: Debrief.timeout)
             if run.timedOut { return .failed("timeout") }
-            guard run.status == 0 else { return .failed("exit") }
+            guard let status = run.status else { return .failed("nostatus") }
+            guard status == 0 else { return .failed("exit status=\(status)") }
+            // What Codex did besides writing. A run in which it ran a command, searched the web or used any other
+            // tool is thrown away: more than the request may have left this Mac, and the text may rest on it.
+            guard let listed = (try? events.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, listed <= 16_000_000 else {
+                return .failed("events")
+            }
+            let used = Debrief.toolUse(events: (try? Data(contentsOf: events)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+            guard used.tools == 0 else { return .failed("tool tools=\(used.tools)") }
             guard let size = (try? answer.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Debrief.maxAnswerBytes * 4,
                   let data = try? Data(contentsOf: answer),
                   let text = Debrief.clean(String(decoding: data, as: UTF8.self)) else { return .failed("empty") }
-            return .text(text)
+            return .text(text, events: used.items)
         } catch {
             return .failed("temp")
         }
@@ -145,7 +165,7 @@ final class DebriefController {
     private func finished(_ outcome: Outcome, kind: DebriefKind, project name: String, records: Int, commits: Int) {
         running = nil
         switch outcome {
-        case .text(let text):
+        case .text(let text, let events):
             let fm = FileManager.default
             let dir = Debrief.dir(home: home, project: name)
             do {
@@ -158,22 +178,28 @@ final class DebriefController {
                 try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             } catch {
                 Log.write("debrief failed reason=save")
-                show(.failed, seconds: 8)
+                tell(.failed, seconds: 8, about: name)
                 return
             }
             let board = NSPasteboard.general
             board.clearContents()
             board.setString(text, forType: .string)
-            Log.write("debrief done chars=\(text.count)")
+            Log.write("debrief done chars=\(text.count) events=\(events) tools=0")
             if project?.name == name { latest = readLatest() }
-            show(.copied, seconds: 4)
+            tell(.copied, seconds: 4, about: name)
         case .noCodex(let reason):
             Log.write("debrief nocodex reason=\(reason)")
-            show(.noCodex, seconds: 8)
+            tell(.noCodex, seconds: 8, about: name)
         case .failed(let reason):
             Log.write("debrief failed reason=\(reason)")
-            show(.failed, seconds: 8)
+            tell(.failed, seconds: 8, about: name)
         }
+    }
+
+    /// The word about how a run ended belongs to the run's project: with another project shown, the buttons just
+    /// come back.
+    private func tell(_ next: DebriefView.Note, seconds: TimeInterval, about name: String) {
+        if project?.name == name { show(next, seconds: seconds) } else { push() }
     }
 
     /// The note stays for a while, then "전체 보기" is back.
