@@ -105,26 +105,15 @@ function drawReader() {
 
 // --- folding ----------------------------------------------------------
 // A unit is as tall as the lowest visible thing in it, so growing content pushes the units below down.
-// Its plate (the soft dark backing) covers exactly what is visible in it.
 function fitUnits() {
   for (const unit of scene.querySelectorAll('[data-fold]')) {
     let bottom = 0;
-    let box = null;
     for (const el of unit.querySelectorAll('.hud')) {
       const cs = getComputedStyle(el);
       if (cs.display === 'none') continue;
       bottom = Math.max(bottom, parseFloat(cs.top) + parseFloat(cs.height));
-      const l = el.offsetLeft, t = el.offsetTop, r = l + el.offsetWidth, b = t + el.offsetHeight;
-      box = box ? { l: Math.min(box.l, l), t: Math.min(box.t, t), r: Math.max(box.r, r), b: Math.max(box.b, b) } : { l, t, r, b };
     }
     unit.style.height = bottom + 'px';
-    const plate = unit.querySelector('.plate');
-    if (plate && box) {
-      plate.style.left = box.l + 'px';
-      plate.style.top = box.t + 'px';
-      plate.style.width = (box.r - box.l) + 'px';
-      plate.style.height = (box.b - box.t) + 'px';
-    }
   }
 }
 const sizeWatch = new ResizeObserver(fitUnits);
@@ -326,10 +315,7 @@ onUpdate(applyHot); // registered after the handler that draws, so it runs on wh
 if (!window.webkit) document.body.classList.add('standalone'); // opened in a plain browser
 applyLayout();
 renderAll();
-scene.classList.add('no-anim'); // the plates take their first size at once
 fitUnits();
-void scene.offsetWidth;
-scene.classList.remove('no-anim');
 for (const el of scene.querySelectorAll('.hud')) sizeWatch.observe(el);
 startTimers();
 watchRects();

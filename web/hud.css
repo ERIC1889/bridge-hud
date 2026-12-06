@@ -13,14 +13,6 @@ body.standalone { background: #030712; }
    children instead, so no moving layer is inside a filter, and each mover draws its own glow once.
    Text with a mover inside (.glow-text: the typed lines, the core's status) glows by text-shadow. */
 .hud{position:absolute}
-/* A soft dark plate behind each unit, so that its text can be read on a bright wallpaper. main.js fits it to
-   what the unit shows; the padding reaches a little past that. A panel has its own frame: its plate is the frame. */
-.plate{position:absolute;left:0;top:0;width:0;height:0;box-sizing:content-box;margin:-.5em -1em;padding:.5em 1em;
-  border-radius:.5em;background:rgba(5,12,28,.42);pointer-events:none;
-  transition:left .3s ease,top .3s ease,width .3s ease,height .3s ease}
-.plate.tight{margin:0;padding:0;border-radius:.15em}
-.no-anim .plate{transition:none}
-@media (prefers-reduced-motion:reduce){.plate{transition:none}}
 .hud,.layered>:not(.mover):not(.layered):not(.glow-text),.mover>svg{filter:drop-shadow(0 0 var(--glow) rgba(50,130,255,.85))}
 .hud.layered{filter:none}
 .glow-text{text-shadow:0 0 var(--glow) rgba(50,130,255,.85)}
