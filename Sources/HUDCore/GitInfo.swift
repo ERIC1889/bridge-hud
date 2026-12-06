@@ -49,39 +49,47 @@ public enum GitInfo {
         return nil
     }
 
-    enum FilterPlan: Equatable {
-        case drivers([String])   // plain ASCII names to switch off (possibly none)
-        case refuse              // a name or listing that cannot be handled exactly: do not run status
+    /// The programs a repository's own configuration names that git could run while reading it.
+    enum ProgramPlan: Equatable {
+        case switchOff(filters: [String], hooks: [String])   // plain ASCII names (possibly none)
+        case refuse                                          // a name or listing that cannot be handled exactly: run no status
     }
 
-    /// Output of `git config -z --show-scope --name-only --list` as bytes (records: scope, key, scope, key ...).
+    /// Output of `git config -z --show-scope --name-only --list` as bytes (records: scope, key, scope, key ...), read for
+    /// the filter drivers (`filter.<name>.*`) and hooks (`hook.<name>.*`) set outside the system and global scopes.
     /// Works on bytes, never on grapheme clusters or decoded text: a name that is empty or has a byte outside 0x20-0x7E
-    /// (it cannot be passed through the environment exactly) is refused, as is a listing that is not whole scope/key pairs.
-    static func filterPlan(_ listing: Data) -> FilterPlan {
+    /// (it cannot be passed through the environment exactly) is refused, as is a listing with an odd number of fields.
+    /// A listing cut short inside a field is not noticed here; the reader only takes a listing from a git that ended
+    /// with status 0 and was read to its end.
+    static func programPlan(_ listing: Data) -> ProgramPlan {
         var fields = listing.split(separator: 0, omittingEmptySubsequences: false).map { [UInt8]($0) }
         if fields.last?.isEmpty == true { fields.removeLast() }   // -z ends the last record with NUL
         guard fields.count % 2 == 0 else { return .refuse }
-        let prefix = Array("filter.".utf8)
-        var names = Set<[UInt8]>()
+        let filter = Array("filter.".utf8), hook = Array("hook.".utf8)
+        var filters = Set<[UInt8]>(), hooks = Set<[UInt8]>()
         var i = 0
         while i < fields.count {
             let scope = fields[i], key = fields[i + 1]
             i += 2
             if scope == Array("system".utf8) || scope == Array("global".utf8) { continue }
-            guard key.starts(with: prefix), let lastDot = key.lastIndex(of: 0x2E), lastDot >= prefix.count else { continue }
+            let prefix: [UInt8]
+            if key.starts(with: filter) { prefix = filter } else if key.starts(with: hook) { prefix = hook } else { continue }
+            guard let lastDot = key.lastIndex(of: 0x2E), lastDot >= prefix.count else { continue }
             let name = Array(key[prefix.count..<lastDot])
             if name.isEmpty || name.contains(where: { $0 < 0x20 || $0 > 0x7E }) { return .refuse }
-            names.insert(name)
+            if prefix == filter { filters.insert(name) } else { hooks.insert(name) }
         }
-        return .drivers(names.map { String(decoding: $0, as: UTF8.self) }.sorted())
+        func strings(_ names: Set<[UInt8]>) -> [String] { names.map { String(decoding: $0, as: UTF8.self) }.sorted() }
+        return .switchOff(filters: strings(filters), hooks: strings(hooks))
     }
 
-    /// Environment entries (GIT_CONFIG_COUNT and its keys and values) that switch the given filter drivers off.
-    static func filterOverrides(_ drivers: [String]) -> [String: String] {
+    /// Environment entries (GIT_CONFIG_COUNT and its keys and values) that switch the given filter drivers and hooks off.
+    static func overrides(filters: [String], hooks: [String]) -> [String: String] {
         var pairs: [(String, String)] = []
-        for d in drivers {
+        for d in filters {
             pairs += [("filter.\(d).clean", ""), ("filter.\(d).smudge", ""), ("filter.\(d).process", ""), ("filter.\(d).required", "false")]
         }
+        for h in hooks { pairs.append(("hook.\(h).enabled", "false")) }
         guard !pairs.isEmpty else { return [:] }
         var env = ["GIT_CONFIG_COUNT": String(pairs.count)]
         for (n, pair) in pairs.enumerated() { env["GIT_CONFIG_KEY_\(n)"] = pair.0; env["GIT_CONFIG_VALUE_\(n)"] = pair.1 }
@@ -119,19 +127,23 @@ public enum GitReader {
         return nil
     }
 
+    /// The tool's environment: `base` without any `GIT_` variable, our four fixed entries, then `extra`.
+    static func childEnvironment(base: [String: String], extra: [String: String]) -> [String: String] {
+        var env = base.filter { !$0.key.hasPrefix("GIT_") }
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        env["GIT_NO_LAZY_FETCH"] = "1"      // no fetching of missing objects over the network
+        env["GIT_TERMINAL_PROMPT"] = "0"    // never ask anything
+        env["LC_ALL"] = "C"
+        for (k, v) in extra { env[k] = v }
+        return env
+    }
+
     /// Same as `runTool`, but tells a time-out apart from other failures. Every file handle it opens is closed on every path.
     static func runToolDetailed(_ path: String, _ args: [String], timeout: TimeInterval, extraEnvironment: [String: String] = [:]) -> ToolResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
-        var env = ProcessInfo.processInfo.environment
-        for key in env.keys where key.hasPrefix("GIT_") { env[key] = nil }
-        env["GIT_OPTIONAL_LOCKS"] = "0"
-        env["GIT_NO_LAZY_FETCH"] = "1"      // no fetching of missing objects over the network
-        env["GIT_TERMINAL_PROMPT"] = "0"    // never ask anything
-        env["LC_ALL"] = "C"
-        for (k, v) in extraEnvironment { env[k] = v }
-        process.environment = env
+        process.environment = childEnvironment(base: ProcessInfo.processInfo.environment, extra: extraEnvironment)
         let pipe = Pipe()
         let reader = pipe.fileHandleForReading
         let writer = pipe.fileHandleForWriting
@@ -199,14 +211,18 @@ public enum GitReader {
         catch let error as CocoaError where error.code == .fileReadNoPermission { return .denied }
         catch { return .notARepo }
 
-        func git(_ args: String...) -> ToolResult { run(args, [:]) }
         func text(_ r: ToolResult) -> String? { if case .output(let d) = r { return String(decoding: d, as: UTF8.self) }; return nil }
 
-        // Filter programs named by the repository's own configuration must not run during `status`.
-        let listing = git("config", "-z", "--show-scope", "--name-only", "--list")
+        // Filters and hooks named by the repository's own configuration must not run in any later call. A hook set in the
+        // configuration (`hook.<name>.command`) is not switched off by `core.hooksPath`, and GIT_OPTIONAL_LOCKS=0 only keeps
+        // it from firing because `status` then does not write the index (post-index-change); so it is switched off by name.
+        let listing = run(["config", "-z", "--show-scope", "--name-only", "--list"], [:])
         if listing == .timedOut { return .timedOut }
-        guard case .output(let listed) = listing, case .drivers(let drivers) = GitInfo.filterPlan(listed) else { return .notARepo }
-        let statusResult = run(["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty"], GitInfo.filterOverrides(drivers))
+        guard case .output(let listed) = listing, case .switchOff(let filters, let hooks) = GitInfo.programPlan(listed) else { return .notARepo }
+        let switchOff = GitInfo.overrides(filters: filters, hooks: hooks)
+        func git(_ args: String...) -> ToolResult { run(args, switchOff) }
+
+        let statusResult = git("status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty")
         if statusResult == .timedOut { return .timedOut }
         guard let status = text(statusResult), let parsed = GitInfo.parseStatus(status) else { return .notARepo }
 

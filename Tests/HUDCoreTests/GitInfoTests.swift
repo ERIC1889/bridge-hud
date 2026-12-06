@@ -130,11 +130,16 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         ]
         for (path, args, limit) in cases {
             _ = GitReader.runTool(path, args, timeout: limit)   // warm up
-            // Other suites run in parallel and may open a few handles; a leak adds one or two per call (20 calls: 20 or more).
-            let before = openCount()
-            for _ in 0..<20 { _ = GitReader.runTool(path, args, timeout: limit) }
-            let growth = openCount() - before
-            #expect(growth < 10, "\(path) grew the open handles by \(growth)")
+            // A leak adds one or two handles per call (20 calls: 20 or more) in every round. Other suites run in parallel
+            // and hold a few handles of their own now and then, so the smallest growth of three rounds is the one judged.
+            var growths: [Int] = []
+            for _ in 0..<3 {
+                let before = openCount()
+                for _ in 0..<20 { _ = GitReader.runTool(path, args, timeout: limit) }
+                growths.append(openCount() - before)
+            }
+            let growth = growths.min() ?? 0
+            #expect(growth < 10, "\(path) grew the open handles by \(growths)")
         }
     }
     @Test func repositoryConfiguredProgramsAreNotRun() throws {
@@ -183,10 +188,44 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         r = try readScripted(["config": okListing, "status": okStatus, "symbolic-ref": .timedOut, "show-ref": .timedOut])
         #expect(r.0 == .ok(GitSnapshot(branch: "topic", base: "topic", ahead: 0, changed: 1)))
     }
-    @Test func realStatusTimeoutIsTimedOut() throws {
+    /// With a 1 ms limit the first real call, the configuration listing, is the one that runs out of time.
+    @Test func realListingTimeoutIsTimedOut() throws {
         let dir = try repo(); defer { try? FileManager.default.removeItem(at: dir) }
         #expect(GitReader.read(repoPath: dir.path, timeout: 0.001) == .timedOut)
         #expect(GitReader.read(repoPath: dir.path) != .timedOut)
+    }
+    @Test func everyCallAfterTheListingSwitchesTheRepositoryProgramsOff() throws {
+        let dir = tempDir(); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let listed = listing([rec("local"), rec("hook.mark.command"), rec("local"), rec("filter.f.clean")])
+        var environments: [String: [String: String]] = [:]
+        let state = GitReader.read(repoPath: dir.path) { args, env in
+            environments[args[0]] = env
+            switch args[0] {
+            case "config": return .output(listed)
+            case "status": return okStatus
+            case "show-ref": return .output(Data())   // main exists
+            case "rev-list": return .output(Data("2\n".utf8))
+            default: return .failed
+            }
+        }
+        #expect(state == .ok(GitSnapshot(branch: "topic", base: "main", ahead: 2, changed: 1)))
+        #expect(environments["config"] == [:])
+        let switchOff = GitInfo.overrides(filters: ["f"], hooks: ["mark"])
+        for call in ["status", "symbolic-ref", "show-ref", "rev-list"] {
+            #expect(environments[call] == switchOff, "\(call)")
+        }
+    }
+    @Test func overridesSwitchFiltersAndHooksOffThroughTheEnvironment() {
+        let env = GitInfo.overrides(filters: ["f"], hooks: ["mark", "a.b"])
+        var pairs: [String: String] = [:]
+        let count = Int(env["GIT_CONFIG_COUNT"] ?? "") ?? 0
+        for n in 0..<count { pairs[env["GIT_CONFIG_KEY_\(n)"] ?? "?"] = env["GIT_CONFIG_VALUE_\(n)"] }
+        #expect(count == 6)
+        #expect(env.count == 1 + 2 * count)
+        #expect(pairs == ["filter.f.clean": "", "filter.f.smudge": "", "filter.f.process": "", "filter.f.required": "false",
+                          "hook.mark.enabled": "false", "hook.a.b.enabled": "false"])
+        #expect(GitInfo.overrides(filters: [], hooks: []) == [:])
     }
 
     private func listing(_ records: [[UInt8]]) -> Data {
@@ -195,18 +234,22 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         return d
     }
     private func rec(_ s: String) -> [UInt8] { Array(s.utf8) }
-    @Test func filterPlanFromListingBytes() {
+    @Test func programPlanFromListingBytes() {
         let ok = listing([rec("global"), rec("filter.lfs.clean"), rec("global"), rec("filter.both.clean"),
                           rec("local"), rec("core.bare"), rec("local"), rec("filter.both.smudge"),
                           rec("local"), rec("filter.my.f=x.clean"), rec("local"), rec("filter.a.b.required"),
                           rec("system"), rec("filter.sys.clean"), rec("local"), rec("filter.broken"),
-                          rec("worktree"), rec("filter.wt.process")])
-        #expect(GitInfo.filterPlan(ok) == .drivers(["a.b", "both", "my.f=x", "wt"]))
-        #expect(GitInfo.filterPlan(Data()) == .drivers([]))
-        #expect(GitInfo.filterPlan(listing([rec("global"), rec("filter.lfs.clean")])) == .drivers([]))
+                          rec("worktree"), rec("filter.wt.process"),
+                          rec("global"), rec("hook.mine.command"), rec("system"), rec("hook.sys.event"),
+                          rec("local"), rec("hook.mark.command"), rec("local"), rec("hook.mark.event"),
+                          rec("worktree"), rec("hook.My.Hook.enabled"), rec("local"), rec("hook.alone"),
+                          rec("local"), rec("hooks.x.command")])
+        #expect(GitInfo.programPlan(ok) == .switchOff(filters: ["a.b", "both", "my.f=x", "wt"], hooks: ["My.Hook", "mark"]))
+        #expect(GitInfo.programPlan(Data()) == .switchOff(filters: [], hooks: []))
+        #expect(GitInfo.programPlan(listing([rec("global"), rec("filter.lfs.clean")])) == .switchOff(filters: [], hooks: []))
     }
     @Test func oddFilterNamesAndMalformedListingsAreRefused() {
-        func plan(_ key: [UInt8]) -> GitInfo.FilterPlan { GitInfo.filterPlan(listing([rec("local"), key])) }
+        func plan(_ key: [UInt8]) -> GitInfo.ProgramPlan { GitInfo.programPlan(listing([rec("local"), key])) }
         #expect(plan(rec("filter..clean")) == .refuse)                                   // empty name
         #expect(plan(rec("filter.\u{E9}.clean")) == .refuse)                             // precomposed e-acute
         #expect(plan(rec("filter.\u{D544}\u{D130}.clean")) == .refuse)                    // Hangul
@@ -214,19 +257,34 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         #expect(plan(rec("filter.\u{301}x.clean")) == .refuse)                           // starts with a combining mark
         #expect(plan(rec("filter.x\u{600}.clean")) == .refuse)                           // ends with a Prepend character
         #expect(plan(rec("filter.a\tb.clean")) == .refuse)                               // control byte
-        #expect(GitInfo.filterPlan(listing([rec("local")])) == .refuse)                  // odd number of fields
-        #expect(GitInfo.filterPlan(Data([0x6C, 0x6F, 0x63, 0x61, 0x6C])) == .refuse)    // one unterminated field
+        #expect(GitInfo.programPlan(listing([rec("local")])) == .refuse)                 // odd number of fields
+        #expect(GitInfo.programPlan(Data([0x6C, 0x6F, 0x63, 0x61, 0x6C])) == .refuse)   // one unterminated field
         // an odd name defined only in the global scope is left alone
-        #expect(GitInfo.filterPlan(listing([rec("global"), rec("filter..clean")])) == .drivers([]))
+        #expect(GitInfo.programPlan(listing([rec("global"), rec("filter..clean")])) == .switchOff(filters: [], hooks: []))
     }
-    @Test func childEnvironmentIsFixedAndDropsInheritedGitVariables() {
-        setenv("GIT_BRIDGE_HUD_TEST", "1", 1); defer { unsetenv("GIT_BRIDGE_HUD_TEST") }
+    @Test func oddHookNamesAreRefusedLikeFilterNames() {
+        func plan(_ key: [UInt8]) -> GitInfo.ProgramPlan { GitInfo.programPlan(listing([rec("local"), key])) }
+        #expect(plan(rec("hook..command")) == .refuse)                                   // empty name
+        #expect(plan(rec("hook.\u{D6C5}.event")) == .refuse)                              // Hangul
+        #expect(plan(rec("hook.") + [0xFF] + rec(".command")) == .refuse)                // invalid UTF-8
+        #expect(plan(rec("hook.a\u{7F}b.command")) == .refuse)                           // control byte
+        #expect(GitInfo.programPlan(listing([rec("global"), rec("hook..command")])) == .switchOff(filters: [], hooks: []))
+    }
+    @Test func childEnvironmentDropsInheritedGitVariablesAndAddsOurs() {
+        let base = ["PATH": "/usr/bin:/bin", "HOME": "/Users/t", "LC_ALL": "ko_KR.UTF-8",
+                    "GIT_DIR": "/elsewhere", "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.pager", "GIT_EXEC_PATH": "/x"]
+        let env = GitReader.childEnvironment(base: base, extra: ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "hook.m.enabled",
+                                                                  "GIT_CONFIG_VALUE_0": "false"])
+        #expect(env == ["PATH": "/usr/bin:/bin", "HOME": "/Users/t", "LC_ALL": "C",
+                        "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0",
+                        "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "hook.m.enabled", "GIT_CONFIG_VALUE_0": "false"])
+    }
+    @Test func childGetsTheFixedEnvironment() {
         let lines = Set((GitReader.runTool("/usr/bin/env", [], timeout: 2) ?? "").split(separator: "\n").map(String.init))
         #expect(lines.contains("GIT_OPTIONAL_LOCKS=0"))
         #expect(lines.contains("GIT_NO_LAZY_FETCH=1"))
         #expect(lines.contains("GIT_TERMINAL_PROMPT=0"))
         #expect(lines.contains("LC_ALL=C"))
-        #expect(!lines.contains { $0.hasPrefix("GIT_BRIDGE_HUD_TEST") })
     }
     private func filterRepo(required: Bool) throws -> (dir: URL, marker: URL) {
         let dir = try repo()
@@ -292,6 +350,35 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
     }
     @Test func filterWithANonAsciiNameStopsTheStatusCall() throws {
         let (dir, marker) = try oddFilterRepo(driverHeader: "필터", attrValue: "필터"); defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(GitReader.read(repoPath: dir.path) == .notARepo)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+    /// A repository whose own config defines a hook (git 2.54: `hook.<name>.command` and `.event`) for the events a read
+    /// could fire, and whose tracked file no longer matches the index's stat data, so a plain `status` would refresh the
+    /// index, write it and fire `post-index-change`.
+    private func hookRepo(name: String) throws -> (dir: URL, marker: URL) {
+        let dir = try repo()
+        let marker = dir.appendingPathComponent(".git/hook-ran")
+        let script = dir.appendingPathComponent(".git/hook.sh")
+        try Data("#!/bin/sh\ntouch '\(marker.path)'\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let file = dir.appendingPathComponent("f.txt")
+        try Data("one\n".utf8).write(to: file)
+        try git(dir, "add", "f.txt"); try git(dir, "commit", "-q", "-m", "f")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: file.path)
+        let config = dir.appendingPathComponent(".git/config")
+        let old = try String(contentsOf: config, encoding: .utf8)
+        let events = ["post-index-change", "reference-transaction", "pre-auto-gc"].map { "\tevent = \($0)\n" }.joined()
+        try Data((old + "[hook \"\(name)\"]\n\tcommand = \(script.path)\n" + events).utf8).write(to: config)
+        return (dir, marker)
+    }
+    @Test func repositoryConfiguredHookIsNotRun() throws {
+        let (dir, marker) = try hookRepo(name: "mark"); defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(GitReader.read(repoPath: dir.path) == .ok(GitSnapshot(branch: "main", base: "main", ahead: 0, changed: 0)))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+    @Test func hookWithANonAsciiNameStopsTheStatusCall() throws {
+        let (dir, marker) = try hookRepo(name: "훅"); defer { try? FileManager.default.removeItem(at: dir) }
         #expect(GitReader.read(repoPath: dir.path) == .notARepo)
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
