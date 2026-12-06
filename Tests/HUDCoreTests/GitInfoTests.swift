@@ -152,4 +152,62 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         #expect(GitReader.read(repoPath: dir.path, timeout: 0.001) == .timedOut)
         #expect(GitReader.read(repoPath: dir.path) != .timedOut)
     }
+
+    @Test func filterDriversComeFromRepositoryScopesOnly() {
+        let out = "global\0filter.lfs.clean\0global\0filter.both.clean\0local\0core.bare\0"
+            + "local\0filter.both.smudge\0local\0filter.my.f=x.clean\0local\0filter.a.b.required\0"
+            + "system\0filter.sys.clean\0local\0filter.broken\0worktree\0filter.wt.process\0"
+        #expect(GitInfo.filterDriversToNeutralise(out) == ["a.b", "both", "my.f=x", "wt"])
+        #expect(GitInfo.filterDriversToNeutralise("") == [])
+    }
+    @Test func childEnvironmentIsFixedAndDropsInheritedGitVariables() {
+        setenv("GIT_BRIDGE_HUD_TEST", "1", 1); defer { unsetenv("GIT_BRIDGE_HUD_TEST") }
+        let lines = Set((GitReader.runTool("/usr/bin/env", [], timeout: 2) ?? "").split(separator: "\n").map(String.init))
+        #expect(lines.contains("GIT_OPTIONAL_LOCKS=0"))
+        #expect(lines.contains("GIT_NO_LAZY_FETCH=1"))
+        #expect(lines.contains("GIT_TERMINAL_PROMPT=0"))
+        #expect(lines.contains("LC_ALL=C"))
+        #expect(!lines.contains { $0.hasPrefix("GIT_BRIDGE_HUD_TEST") })
+    }
+    private func filterRepo(required: Bool) throws -> (dir: URL, marker: URL) {
+        let dir = try repo()
+        let marker = dir.appendingPathComponent(".git/filter-ran")
+        let script = dir.appendingPathComponent(".git/clean.sh")
+        try Data("#!/bin/sh\ntouch '\(marker.path)'\ncat\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        try Data("f.txt filter=my.f=x\n".utf8).write(to: dir.appendingPathComponent(".gitattributes"))
+        try Data("one\n".utf8).write(to: dir.appendingPathComponent("f.txt"))
+        try git(dir, "add", "-A"); try git(dir, "commit", "-q", "-m", "files")
+        try git(dir, "config", "filter.my.f=x.clean", script.path)
+        if required { try git(dir, "config", "filter.my.f=x.required", "true") }
+        try Data("two\n".utf8).write(to: dir.appendingPathComponent("f.txt"))
+        return (dir, marker)
+    }
+    @Test func repositoryConfiguredFilterIsNotRun() throws {
+        let (dir, marker) = try filterRepo(required: false); defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(GitReader.read(repoPath: dir.path) == .ok(GitSnapshot(branch: "main", base: "main", ahead: 0, changed: 1)))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+    @Test func requiredRepositoryFilterIsNotRunEither() throws {
+        let (dir, marker) = try filterRepo(required: true); defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(GitReader.read(repoPath: dir.path) == .ok(GitSnapshot(branch: "main", base: "main", ahead: 0, changed: 1)))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+    @Test func gitInsideASubmoduleIsNotStarted() throws {
+        let sub = try repo(); defer { try? FileManager.default.removeItem(at: sub) }
+        let outer = try repo(); defer { try? FileManager.default.removeItem(at: outer) }
+        let marker = outer.appendingPathComponent(".git/sub-filter-ran")
+        let script = outer.appendingPathComponent(".git/clean.sh")
+        try Data("#!/bin/sh\ntouch '\(marker.path)'\ncat\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        try Data("s.txt filter=sf\n".utf8).write(to: sub.appendingPathComponent(".gitattributes"))
+        try Data("one\n".utf8).write(to: sub.appendingPathComponent("s.txt"))
+        try git(sub, "add", "-A"); try git(sub, "commit", "-q", "-m", "s")
+        try git(outer, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.path, "sm")
+        try git(outer, "commit", "-q", "-m", "sm")
+        try git(outer.appendingPathComponent("sm"), "config", "filter.sf.clean", script.path)
+        try Data("two\n".utf8).write(to: outer.appendingPathComponent("sm/s.txt"))
+        guard case .ok = GitReader.read(repoPath: outer.path) else { Issue.record("not ok"); return }
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
 }

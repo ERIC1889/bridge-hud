@@ -49,6 +49,36 @@ public enum GitInfo {
         return nil
     }
 
+    /// Output of `git config -z --show-scope --name-only --list` (records: scope, key, scope, key ...).
+    /// Names of the filter drivers that the system and global configuration are not the only ones to define.
+    public static func filterDriversToNeutralise(_ output: String) -> [String] {
+        let fields = output.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        var names = Set<String>()
+        var i = 0
+        while i + 1 < fields.count {
+            let scope = fields[i], key = fields[i + 1]
+            i += 2
+            guard scope != "system", scope != "global", key.hasPrefix("filter."),
+                  let lastDot = key.lastIndex(of: "."), lastDot > key.index(key.startIndex, offsetBy: "filter.".count - 1)
+            else { continue }
+            let name = String(key[key.index(key.startIndex, offsetBy: "filter.".count)..<lastDot])
+            if !name.isEmpty { names.insert(name) }
+        }
+        return names.sorted()
+    }
+
+    /// Environment entries (GIT_CONFIG_COUNT and its keys and values) that switch the given filter drivers off.
+    static func filterOverrides(_ drivers: [String]) -> [String: String] {
+        var pairs: [(String, String)] = []
+        for d in drivers {
+            pairs += [("filter.\(d).clean", ""), ("filter.\(d).smudge", ""), ("filter.\(d).process", ""), ("filter.\(d).required", "false")]
+        }
+        guard !pairs.isEmpty else { return [:] }
+        var env = ["GIT_CONFIG_COUNT": String(pairs.count)]
+        for (n, pair) in pairs.enumerated() { env["GIT_CONFIG_KEY_\(n)"] = pair.0; env["GIT_CONFIG_VALUE_\(n)"] = pair.1 }
+        return env
+    }
+
     /// "3\n" -> 3; nil or anything else -> 0.
     public static func parseCount(_ output: String?) -> Int {
         guard let output, let n = Int(output.trimmingCharacters(in: .whitespacesAndNewlines)), n >= 0 else { return 0 }
@@ -81,14 +111,17 @@ public enum GitReader {
     }
 
     /// Same as `runTool`, but tells a time-out apart from other failures. Every file handle it opens is closed on every path.
-    static func runToolDetailed(_ path: String, _ args: [String], timeout: TimeInterval) -> ToolResult {
+    static func runToolDetailed(_ path: String, _ args: [String], timeout: TimeInterval, extraEnvironment: [String: String] = [:]) -> ToolResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
         var env = ProcessInfo.processInfo.environment
         for key in env.keys where key.hasPrefix("GIT_") { env[key] = nil }
         env["GIT_OPTIONAL_LOCKS"] = "0"
+        env["GIT_NO_LAZY_FETCH"] = "1"      // no fetching of missing objects over the network
+        env["GIT_TERMINAL_PROMPT"] = "0"    // never ask anything
         env["LC_ALL"] = "C"
+        for (k, v) in extraEnvironment { env[k] = v }
         process.environment = env
         let pipe = Pipe()
         let reader = pipe.fileHandleForReading
@@ -135,8 +168,8 @@ public enum GitReader {
         return .output(String(decoding: collector.data, as: UTF8.self))
     }
 
-    /// Blocks: normally a few milliseconds, but a stuck git can take up to about 25 seconds
-    /// (at most 5 commands, each up to the 2 s limit plus up to 3 s to stop it). Never call it on the main thread.
+    /// Blocks: normally a few milliseconds, but a stuck git can take up to about 30 seconds
+    /// (at most 6 commands, each up to the 2 s limit plus up to 3 s to stop it). Never call it on the main thread.
     public static func read(repoPath: String) -> RepoState {
         read(repoPath: repoPath, timeout: timeout)
     }
@@ -146,12 +179,19 @@ public enum GitReader {
         catch let error as CocoaError where error.code == .fileReadNoPermission { return .denied }
         catch { return .notARepo }
 
-        func git(_ args: String...) -> ToolResult {
-            runToolDetailed(gitPath, ["-C", repoPath, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] + args, timeout: timeout)
+        func gitWith(_ extra: [String: String], _ args: [String]) -> ToolResult {
+            runToolDetailed(gitPath, ["-C", repoPath, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] + args,
+                            timeout: timeout, extraEnvironment: extra)
         }
+        func git(_ args: String...) -> ToolResult { gitWith([:], args) }
         func text(_ r: ToolResult) -> String? { if case .output(let s) = r { return s }; return nil }
 
-        let statusResult = git("status", "--porcelain=v2", "--branch", "-z")
+        // Filter programs named by the repository's own configuration must not run during `status`.
+        let listing = git("config", "-z", "--show-scope", "--name-only", "--list")
+        if listing == .timedOut { return .timedOut }
+        guard let listed = text(listing) else { return .notARepo }
+        let overrides = GitInfo.filterOverrides(GitInfo.filterDriversToNeutralise(listed))
+        let statusResult = gitWith(overrides, ["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty"])
         if statusResult == .timedOut { return .timedOut }
         guard let status = text(statusResult), let parsed = GitInfo.parseStatus(status) else { return .notARepo }
 
