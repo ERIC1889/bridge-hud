@@ -10,6 +10,9 @@ public enum Paths {
     public static func stateFile(home: String) -> URL {
         configDir(home: home).appendingPathComponent("state.json")
     }
+    public static func carryOnFile(home: String) -> URL {
+        configDir(home: home).appendingPathComponent("carryon.json")
+    }
     public static func supportDir(home: String) -> URL {
         URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/BridgeHUD", isDirectory: true)
     }

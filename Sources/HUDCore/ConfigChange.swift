@@ -6,8 +6,11 @@ public struct ConfigChange: Equatable, Sendable {
     public var scaleChanged: Bool
     public var launchAtLoginChanged: Bool
     public var tokenRingMaxChanged: Bool
+    public var projectsChanged: Bool
 
-    public init(recreateWindow: Bool, scaleChanged: Bool, launchAtLoginChanged: Bool, tokenRingMaxChanged: Bool = false) {
+    public init(recreateWindow: Bool, scaleChanged: Bool, launchAtLoginChanged: Bool, tokenRingMaxChanged: Bool = false,
+                projectsChanged: Bool = false) {
+        self.projectsChanged = projectsChanged
         self.tokenRingMaxChanged = tokenRingMaxChanged
         self.recreateWindow = recreateWindow
         self.scaleChanged = scaleChanged
@@ -18,8 +21,9 @@ public struct ConfigChange: Equatable, Sendable {
         self.init(recreateWindow: old.webRoot != new.webRoot,
                   scaleChanged: old.scale != new.scale,
                   launchAtLoginChanged: old.launchAtLogin != new.launchAtLogin,
-                  tokenRingMaxChanged: old.tokenRingMax != new.tokenRingMax)
+                  tokenRingMaxChanged: old.tokenRingMax != new.tokenRingMax,
+                  projectsChanged: old.projects != new.projects)
     }
 
-    public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged && !tokenRingMaxChanged }
+    public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged && !tokenRingMaxChanged && !projectsChanged }
 }

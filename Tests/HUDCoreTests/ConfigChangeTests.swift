@@ -28,4 +28,12 @@ import Testing
         #expect(!c.recreateWindow)
         #expect(!ConfigChange(from: Config(tokenRingMax: 5), to: Config(tokenRingMax: 5)).tokenRingMaxChanged)
     }
+    @Test func projectListChangeIsReported() {
+        let a = Config(projects: [Project(name: "a", path: "/a")])
+        let b = Config(projects: [Project(name: "a", path: "/b")])
+        #expect(ConfigChange(from: a, to: b).projectsChanged)
+        #expect(!ConfigChange(from: a, to: b).isEmpty)
+        #expect(!ConfigChange(from: a, to: a).projectsChanged)
+        #expect(ConfigChange(from: a, to: a).isEmpty)
+    }
 }
