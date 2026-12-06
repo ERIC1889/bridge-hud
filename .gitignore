@@ -1,0 +1,7 @@
+.build/
+build/
+.superpowers/
+.playwright-mcp/
+.DS_Store
+GPT.md
+맥북_워크스페이스_구성안*.html
