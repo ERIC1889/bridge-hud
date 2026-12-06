@@ -27,6 +27,12 @@ export function coreView(core, nowSec) {
   };
 }
 
+// Clicking the ring acknowledges a finished or stalled core; in the other phases there is nothing to
+// acknowledge, so the ring lets clicks through to the desktop.
+export function ringTakesClicks(phase) {
+  return phase === 'finished' || phase === 'stalled';
+}
+
 function ring(dash) {
   return '<svg class="g" viewBox="0 0 200 200">'
     + '<g transform="rotate(-90 100 100)"><circle class="s1" cx="100" cy="100" r="92" stroke-width="3" opacity=".18"/>'
@@ -43,7 +49,8 @@ function ring(dash) {
 export function render(el, data, now = Date.now()) {
   const v = coreView(data, now / 1000);
   const ringEl = el.querySelector('[data-ring]');
-  if (!ringEl.hasAttribute('data-hit')) ringEl.dataset.hit = ''; // the only clickable part of the HUD for now; set once so the observer stays quiet
+  // Changes only with the phase; the hit observer re-sends the clickable regions when it does.
+  ringEl.toggleAttribute('data-hit', ringTakesClicks(data.phase));
   if (!el.closest('.folded')) { // a folded ring is not drawn; it catches up when unfolded
     const ringHtml = ring(v.ringDash);
     if (ringEl._html !== ringHtml) {

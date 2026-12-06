@@ -24,3 +24,10 @@ test('a missing project and a ring fraction out of range are tolerated', () => {
   assert.equal(v.project, '');
   assert.equal(v.ringDash, '578.1 578.05');
 });
+
+import { ringTakesClicks } from '../js/widgets/core.js';
+test('the ring takes clicks only when there is something to acknowledge', () => {
+  assert.equal(ringTakesClicks('finished'), true);
+  assert.equal(ringTakesClicks('stalled'), true);
+  for (const phase of ['idle', 'working', 'attention', undefined]) assert.equal(ringTakesClicks(phase), false);
+});
