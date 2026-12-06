@@ -1,0 +1,93 @@
+:root { --safe-top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body.standalone { background: #030712; }
+
+.scene{position:fixed;inset:0;line-height:1.3;color:#D6ECFF;
+  font-family:"Avenir Next Condensed","Apple SD Gothic Neo",sans-serif;--h1:#D6ECFF;--h2:#5AA2FF;--amb:#4DFFD2}
+.scene *{box-sizing:border-box}
+
+/* HUD primitives */
+.hud{position:absolute;filter:drop-shadow(0 0 .45em rgba(50,130,255,.85))}
+.scene svg.g{display:block;width:100%;height:100%;overflow:visible}
+.s1{stroke:var(--h1);fill:none}.s2{stroke:var(--h2);fill:none}.sa{stroke:var(--amb);fill:none}.f1{fill:var(--h1)}
+.scene text{font-family:"Avenir Next Condensed","Apple SD Gothic Neo",sans-serif}
+.lab{font-size:.74em;font-weight:500;letter-spacing:.18em;text-transform:uppercase;color:rgba(214,236,255,.62)}
+.num{font-variant-numeric:tabular-nums}
+.cut{display:inline-block;padding:.42em 1.1em .46em;font-size:.92em;color:var(--h1);border:.08em solid rgba(214,236,255,.72);background:rgba(90,162,255,.16);
+  clip-path:polygon(.6em 0,100% 0,100% calc(100% - .6em),calc(100% - .6em) 100%,0 100%,0 .6em)}
+.caret{display:inline-block;width:.09em;height:1em;margin-left:.12em;background:var(--amb);vertical-align:-.12em}
+
+.ev{display:flex;gap:1em;align-items:baseline;font-size:1.22em;font-weight:400;margin-top:.28em}
+.ev b{font-weight:300;min-width:3.6em;color:#fff}
+.ev.far{opacity:.55}
+.vs{font-size:2.5em;font-weight:200;letter-spacing:.04em;line-height:1.1;color:#fff}
+.vs i{font-style:normal;font-size:.55em;opacity:.7;margin:0 .15em}
+.cd{font-size:1.2em;font-weight:400;color:var(--amb)}
+
+.panel{padding:1.2em 1.5em 1.25em}
+.br{position:absolute;width:1.15em;height:1.15em;border:0 solid var(--h1);opacity:.9}
+.br.tl{left:0;top:0;border-width:.1em 0 0 .1em}.br.tr{right:0;top:0;border-width:.1em .1em 0 0}
+.br.bl{left:0;bottom:0;border-width:0 0 .1em .1em}.br.brr{right:0;bottom:0;border-width:0 .1em .1em 0}
+.panel .row{display:flex;justify-content:space-between}
+.panel .title{font-size:1.85em;font-weight:300;color:#fff;margin:.2em 0 .45em;min-height:1.3em}
+.panel svg.schem{display:block;width:100%;height:4.4em;overflow:visible}
+.tele{display:flex;align-items:flex-end;gap:2em;margin-top:.7em}
+.tele b{display:block;font-weight:400;font-size:1.02em;color:#fff}
+.tele .cut{margin-left:auto}
+
+.corelab .st{font-size:1.9em;font-weight:300;color:#fff;line-height:1.15}
+.corelab .el{font-size:1.25em;font-weight:300}
+.brief p{font-size:1.28em;font-weight:300;color:#fff;margin-top:.15em;min-height:1.3em;white-space:nowrap}
+
+/* the core turns mint only when something needs the user */
+[data-core][data-phase="attention"] [data-ring] .s2{stroke:var(--amb)}
+[data-core][data-phase="attention"] .corelab .st{color:var(--amb)}
+
+/* placeholder values are marked so they are not mistaken for the real thing */
+.sample-tag{margin-left:.9em;font-weight:400;letter-spacing:.08em;opacity:.55}
+.sample-tag.solo{position:absolute;left:0;top:100%;margin:.2em 0 0}
+
+/* captures */
+.cap{display:flex;gap:.8em;align-items:flex-start;margin-top:.55em}
+.capcol{flex:none;width:4.4em;text-align:center}
+.shot{position:relative;display:block;width:4.4em;height:4.4em;cursor:pointer}
+.shot .br{transition:all .18s ease-out}
+.shot:hover .br.tl{left:.35em;top:.35em}.shot:hover .br.tr{right:.35em;top:.35em}
+.shot:hover .br.bl{left:.35em;bottom:.35em}.shot:hover .br.brr{right:.35em;bottom:.35em}
+.shot::before,.shot::after{content:"";position:absolute;left:50%;top:50%;background:var(--h1)}
+.shot::before{width:1.3em;height:.08em;margin:-.04em 0 0 -.65em}
+.shot::after{width:.08em;height:1.3em;margin:-.65em 0 0 -.04em}
+.th{flex:none;width:7.04em}
+.th .im{position:relative;height:4.4em;border:.07em solid rgba(214,236,255,.6);overflow:hidden;cursor:grab;background:#081226}
+.th .im svg{display:block;width:100%;height:100%;filter:saturate(.2) brightness(.82);transition:filter .15s}
+.th .im::after{content:"";position:absolute;inset:0;background:rgba(70,140,255,.28);transition:opacity .15s;pointer-events:none}
+.th:hover .im svg,.th.on .im svg{filter:none}
+.th:hover .im::after,.th.on .im::after{opacity:0}
+.th .acts{position:absolute;left:0;right:0;bottom:0;z-index:1;display:flex;justify-content:flex-end;gap:.9em;padding:.9em .55em .28em;font-size:.72em;color:#fff;
+  background:linear-gradient(transparent,rgba(2,6,16,.9));opacity:0;transition:opacity .15s}
+.th:hover .acts,.th.on .acts{opacity:1}
+.th .kept{position:absolute;left:0;top:0;z-index:1;width:0;height:0;border-style:solid;border-width:.95em .95em 0 0;border-color:var(--h1) transparent transparent transparent}
+.cap .t{font-size:.8em;margin-top:.35em;color:rgba(214,236,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap .t.k{color:#fff}
+.hrow{display:flex;justify-content:space-between}
+
+/* motion: only inside .live */
+.live .spin{transform-box:fill-box;transform-origin:center;animation:hud-spin 48s linear infinite}
+.live .spin.rev{animation-duration:30s;animation-direction:reverse}
+.live .spin.fast{animation-duration:7s}
+.live .pulse{transform-box:fill-box;transform-origin:center;animation:hud-pulse 2.4s ease-in-out infinite}
+.live .bars rect{transform-box:fill-box;transform-origin:center;animation:hud-bar 1.1s ease-in-out infinite}
+.live .bars rect:nth-child(2){animation-delay:-.2s}.live .bars rect:nth-child(3){animation-delay:-.45s}
+.live .bars rect:nth-child(4){animation-delay:-.7s}.live .bars rect:nth-child(5){animation-delay:-.9s}
+.live .ping{transform-box:fill-box;transform-origin:center;animation:hud-ping 1.8s ease-out infinite}
+.live .caret{animation:hud-blink 1s steps(1) infinite}
+.live .boot{opacity:0;animation:hud-in .7s ease-out forwards;animation-delay:calc(var(--d,0)*1s)}
+/* hidden HUD: nothing moves */
+.paused,.paused *{animation-play-state:paused !important}
+@keyframes hud-spin{to{transform:rotate(360deg)}}
+@keyframes hud-pulse{0%,100%{transform:scale(.9);opacity:.85}50%{transform:scale(1.06);opacity:1}}
+@keyframes hud-bar{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1.15)}}
+@keyframes hud-ping{0%{transform:scale(1);opacity:.9}100%{transform:scale(3.2);opacity:0}}
+@keyframes hud-blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+@keyframes hud-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.live .spin,.live .pulse,.live .bars rect,.live .ping,.live .caret{animation:none}.live .boot{opacity:1;animation:none}}

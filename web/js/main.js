@@ -1,0 +1,143 @@
+import { post, onUpdate, onBoot, onSetVisible } from './bridge.js';
+import { fontSizePx } from './layout.js';
+import { typedLength, MS_PER_CHAR } from './typing.js';
+import { SAMPLE } from './sample.js';
+import * as briefing from './widgets/briefing.js';
+import * as dial from './widgets/dial.js';
+import * as today from './widgets/today.js';
+import * as carryon from './widgets/carryon.js';
+import * as fixture from './widgets/fixture.js';
+import * as core from './widgets/core.js';
+import * as captures from './widgets/captures.js';
+
+const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures };
+
+const scene = document.querySelector('.scene');
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+const state = structuredClone(SAMPLE);
+const received = new Set();
+let visible = true;
+let bootAt = performance.now();
+let clockTimer = null;
+let typingTimer = null;
+
+// --- layout -----------------------------------------------------------
+function applyLayout() {
+  const { safeTop, safeBottom, safeLeft, safeRight } = state.env;
+  const root = document.documentElement.style;
+  root.setProperty('--safe-top', safeTop + 'px');
+  root.setProperty('--safe-bottom', safeBottom + 'px');
+  root.setProperty('--safe-left', safeLeft + 'px');
+  root.setProperty('--safe-right', safeRight + 'px');
+  scene.style.fontSize = fontSizePx(window.innerWidth, window.innerHeight, { top: safeTop, bottom: safeBottom }) + 'px';
+}
+
+// --- widgets ----------------------------------------------------------
+function markSample(el, isSample) {
+  el.toggleAttribute('data-sample', isSample);
+  el.querySelector('.sample-tag')?.remove();
+  if (!isSample) return;
+  const tag = document.createElement('span');
+  tag.className = 'sample-tag';
+  tag.textContent = '예시';
+  const lab = el.querySelector('.lab');
+  if (lab) {
+    lab.append(tag);
+  } else {
+    tag.classList.add('solo', 'lab');
+    el.append(tag);
+  }
+}
+
+function renderWidget(key) {
+  const el = scene.querySelector('[data-widget="' + key + '"]');
+  WIDGETS[key].render(el, state[key], Date.now());
+  markSample(el, !received.has(key));
+}
+
+function renderAll() {
+  for (const key of Object.keys(WIDGETS)) renderWidget(key);
+  typingStep();
+}
+
+// --- typing -----------------------------------------------------------
+function typingStep() {
+  let pending = false;
+  const elapsed = performance.now() - bootAt;
+  for (const span of scene.querySelectorAll('[data-type]')) {
+    const full = span.dataset.type;
+    const n = reduceMotion ? full.length : typedLength(elapsed, { delayMs: Number(span.dataset.delay) || 0, length: full.length });
+    if (span._n !== n) {
+      span._n = n;
+      span.textContent = full.slice(0, n);
+    }
+    if (n < full.length) pending = true;
+  }
+  if (!pending) stopTyping();
+  else if (visible && typingTimer === null) typingTimer = setInterval(typingStep, MS_PER_CHAR);
+}
+function stopTyping() {
+  clearInterval(typingTimer);
+  typingTimer = null;
+}
+
+// --- clock ------------------------------------------------------------
+function clockStep() {
+  renderWidget('fixture');
+  renderWidget('core');
+}
+function startTimers() {
+  if (clockTimer === null) clockTimer = setInterval(clockStep, 1000);
+  typingStep();
+}
+function stopTimers() {
+  clearInterval(clockTimer);
+  clockTimer = null;
+  stopTyping();
+}
+
+// --- events from the app ----------------------------------------------
+onUpdate((patch) => {
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === 'env') {
+      Object.assign(state.env, value);
+      applyLayout();
+    } else if (key in WIDGETS) {
+      state[key] = value;
+      received.add(key);
+      renderWidget(key);
+    }
+  }
+  typingStep();
+});
+
+onSetVisible((v) => {
+  visible = !!v;
+  scene.classList.toggle('paused', !visible);
+  if (visible) {
+    clockStep();
+    startTimers();
+  } else {
+    stopTimers();
+  }
+});
+
+// Replays the appearance animation and the typing from the start.
+onBoot(() => {
+  scene.classList.remove('live');
+  void scene.offsetWidth;
+  scene.classList.add('live');
+  bootAt = performance.now();
+  for (const span of scene.querySelectorAll('[data-type]')) span._n = undefined;
+  typingStep();
+});
+
+window.addEventListener('resize', applyLayout);
+
+// --- start ------------------------------------------------------------
+if (!window.webkit) document.body.classList.add('standalone'); // opened in a plain browser
+applyLayout();
+renderAll();
+startTimers();
+post({ type: 'ready' });
