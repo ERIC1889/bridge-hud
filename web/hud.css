@@ -117,3 +117,13 @@ body.standalone { background: #030712; }
 .folded [data-widget=today]{left:4em !important;top:0 !important}
 .folded [data-widget=today]>.btns{margin-top:.6em !important}
 .folded [data-label]{right:12.5em !important;top:0 !important}
+
+/* alert panel (alert.html only): the one dark plate, a small core and its status line */
+.alert{font-size:12px;background:rgba(5,11,26,.9);border:1px solid rgba(150,195,255,.38);border-radius:.9em}
+.alert .unit{position:absolute;inset:0;transition:none}
+.alert .hud{top:50%}
+.alert [data-ring]{left:1em;width:5.6em;height:5.6em;margin-top:-2.8em}
+.alert [data-label]{left:7.6em;right:1em;margin-top:-2.7em;text-align:left}
+.alert .corelab .st{font-size:1.5em;white-space:nowrap}
+.alert .corelab .pj{max-width:none}
+.alert .corelab .el,.alert .corelab .cnt,.alert .corelab .tk{display:none}

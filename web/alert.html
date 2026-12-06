@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Bridge HUD alert</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="cgm"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#4DFFD2"/><stop offset="1" stop-color="#4DFFD2" stop-opacity="0"/></radialGradient>
+    <radialGradient id="cg"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9CC8FF"/><stop offset="1" stop-color="#1E5BFF" stop-opacity="0"/></radialGradient>
+  </defs>
+</svg>
+<div class="scene alert paused">
+  <div class="unit">
+    <div data-widget="core" data-core>
+      <div class="hud" data-ring></div>
+      <div class="hud corelab" data-label></div>
+    </div>
+  </div>
+</div>
+<script type="module">
+// The alert page does nothing until the app shows it: no timer, no ticker while hidden.
+import { post, onUpdate, onSetVisible } from './js/bridge.js';
+import { render } from './js/widgets/core.js';
+import { startMotion, stopMotion } from './js/motion.js';
+import { setVisible, onVisible } from './js/visibility.js';
+
+const scene = document.querySelector('.scene');
+const core = scene.querySelector('[data-core]');
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+onUpdate((patch) => {
+  if (!patch.core) return;
+  core.removeAttribute('data-phase'); // a repeated phase still starts its motion from scratch
+  render(core, patch.core, Date.now());
+});
+onSetVisible(setVisible);
+onVisible((v) => { if (v && !reduceMotion) startMotion(scene); else stopMotion(); });
+post({ type: 'ready' });
+</script>
+</body>
+</html>

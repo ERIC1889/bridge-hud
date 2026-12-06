@@ -14,7 +14,10 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var configWatcher: FileWatcher?
     private var hookListener: HookListener?
     private var coreState = CoreState()
-    private var pendingEffects: [CoreEffect] = []   // alerts for Task 11 to show
+    private var alertPanel: AlertPanelController?
+    private var alertQueue = AlertQueue()
+    /// Lock state lives here, not in the VisibilityMonitor: alerts matter most when there is no HUD window at all.
+    private var screenLocked = false
     private var scanner: TranscriptScanner?
     private var tokensToday = 0
     private var tokensMax7 = 0
@@ -30,6 +33,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let dc = DistributedNotificationCenter.default()
+        dc.addObserver(self, selector: #selector(screenDidLock), name: .init("com.apple.screenIsLocked"), object: nil)
+        dc.addObserver(self, selector: #selector(screenDidUnlock), name: .init("com.apple.screenIsUnlocked"), object: nil)
         refreshHUD()
         startHookListener()
         startCoreTimers()
@@ -43,15 +49,38 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func startHookListener() {
         let listener = HookListener(socketPath: Paths.socket(home: home).path) { [weak self] signal in
             guard let self else { return }
-            self.pendingEffects += self.coreState.apply(signal)
+            let effects = self.coreState.apply(signal)
             Log.write("hook \(signal.event) session=\(signal.sessionID.prefix(8)) phase=\(self.coreState.display().phase.rawValue)")
             self.pushCore()
+            for effect in effects { self.handle(effect) }
         }
         do {
             try listener.start()
             hookListener = listener
         } catch {
             Log.write("hook listener failed to start")
+        }
+    }
+
+    @objc private func screenDidLock() { screenLocked = true }
+    @objc private func screenDidUnlock() { screenLocked = false }
+
+    private func handle(_ effect: CoreEffect) {
+        guard case .alert(let r) = effect else { return }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if let skip = AlertPolicy.decide(r, frontmostBundleID: front, screenLocked: screenLocked) {
+            Log.write("alert skip kind=\(r.kind.rawValue) reason=\(skip.rawValue)")
+            return
+        }
+        if let next = alertQueue.push(r) { presentAlert(next) }
+    }
+
+    private func presentAlert(_ r: AlertRequest) {
+        Log.write("alert show kind=\(r.kind.rawValue)")
+        if alertPanel == nil { alertPanel = AlertPanelController(webRoot: webRoot) }
+        alertPanel?.show(r) { [weak self] in
+            guard let self, let next = self.alertQueue.dismissCurrent() else { return }
+            self.presentAlert(next)
         }
     }
 
@@ -113,6 +142,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         Log.write("config reload recreate=\(change.recreateWindow) scale=\(config.scale)")
         if change.recreateWindow {
             closeHUD()
+            alertPanel?.close() // it may serve a different web folder now
+            alertPanel = nil
+            alertQueue = AlertQueue()
             refreshHUD()
         } else if change.scaleChanged {
             hud?.setScale(config.scale)
