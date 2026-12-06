@@ -28,20 +28,34 @@
 </svg>
 
 <div class="scene live">
-  <div class="hud brief boot" data-widget="briefing" style="left:4em;top:calc(var(--top) + 1.7em);--d:.1"></div>
+  <!-- Columns flow top to bottom from --top; each unit has a fixed height (em) that changes when it is folded.
+       Children keep their old left/right/top, now measured from their unit. A middle column fits between these two. -->
+  <div class="col">
+    <div class="unit" data-fold="briefing" style="margin-top:1.7em">
+      <div class="hud brief boot" data-widget="briefing" style="left:4em;top:0;--d:.1"></div>
+    </div>
+    <div class="unit" data-fold="today">
+      <div class="hud boot" data-widget="dial" style="left:4em;top:0;width:17em;height:17em;--d:.35"></div>
+      <div class="hud boot" data-widget="today" style="left:24.6em;top:1.6em;--d:.7"></div>
+    </div>
+    <div class="unit" data-fold="carryon" style="margin-top:4em">
+      <div class="hud panel boot" data-widget="carryon" style="left:4em;top:0;width:37em;--d:1.05"></div>
+    </div>
+    <div class="unit" data-fold="captures" style="margin-top:1.9em">
+      <div class="hud boot" data-widget="captures" style="left:4em;top:0;width:37em;--d:1.2"></div>
+    </div>
+  </div>
 
-  <div class="hud boot" data-widget="dial" style="left:4em;top:calc(var(--top) + 7.1em);width:17em;height:17em;--d:.35"></div>
-  <div class="hud boot" data-widget="today" style="left:24.6em;top:calc(var(--top) + 8.7em);--d:.7"></div>
-
-  <div class="hud panel boot" data-widget="carryon" style="left:4em;top:calc(var(--top) + 28.1em);width:37em;--d:1.05"></div>
-
-  <div class="hud boot" data-widget="captures" style="left:4em;top:calc(var(--top) + 44.8em);width:37em;--d:1.2"></div>
-
-  <div class="hud boot" data-widget="fixture" style="right:5.5em;top:calc(var(--top) + 20.5em);text-align:right;--d:1.35"></div>
-
-  <div data-widget="core" data-core>
-    <div class="hud boot" data-ring style="right:12.5em;top:calc(var(--top) + 31.5em);width:15.5em;height:15.5em;--d:1.6"></div>
-    <div class="hud corelab boot" data-label style="right:29.5em;top:calc(var(--top) + 35.7em);text-align:right;--d:1.75"></div>
+  <div class="col">
+    <div class="unit" data-fold="fixture" style="margin-top:20.5em">
+      <div class="hud boot" data-widget="fixture" style="right:5.5em;top:0;text-align:right;--d:1.35"></div>
+    </div>
+    <div class="unit" data-fold="core" style="margin-top:3.8em">
+      <div data-widget="core" data-core>
+        <div class="hud boot" data-ring style="right:12.5em;top:0;width:15.5em;height:15.5em;--d:1.6"></div>
+        <div class="hud corelab boot" data-label style="right:29.5em;top:4.2em;text-align:right;--d:1.75"></div>
+      </div>
+    </div>
   </div>
 </div>
 <script type="module" src="js/main.js"></script>

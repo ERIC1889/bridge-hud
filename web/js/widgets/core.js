@@ -29,10 +29,12 @@ function ring(fraction) {
 export function render(el, data, now = Date.now()) {
   const ringEl = el.querySelector('[data-ring]');
   if (!ringEl.hasAttribute('data-hit')) ringEl.dataset.hit = ''; // the only clickable part of the HUD for now; set once so the observer stays quiet
-  const ringHtml = ring(data.ringFraction);
-  if (ringEl._html !== ringHtml) {
-    ringEl._html = ringHtml;
-    ringEl.innerHTML = ringHtml;
+  if (!el.closest('.folded')) { // a folded ring is not drawn; it catches up when unfolded
+    const ringHtml = ring(data.ringFraction);
+    if (ringEl._html !== ringHtml) {
+      ringEl._html = ringHtml;
+      ringEl.innerHTML = ringHtml;
+    }
   }
   el.dataset.phase = data.phase;
   const elapsed = data.since == null ? '' : formatElapsed(now / 1000 - data.since);

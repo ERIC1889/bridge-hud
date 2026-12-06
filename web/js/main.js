@@ -10,7 +10,8 @@ import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
 import { watchRects } from './hit.js';
-import { startMotion, stopMotion } from './motion.js';
+import { startMotion, stopMotion, MOVING } from './motion.js';
+import { FOLD_IDS, cleanFolds, toggleFold } from './fold.js';
 import { setVisible, onVisible, isVisible } from './visibility.js';
 
 const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures };
@@ -23,6 +24,7 @@ const received = new Set();
 let bootAt = performance.now();
 let clockTimer = null;
 let typingTimer = null;
+let folds = []; // names of the folded units
 
 // --- layout -----------------------------------------------------------
 function applyLayout() {
@@ -54,10 +56,51 @@ function markSample(el, isSample) {
   }
 }
 
+// The first title of a unit takes the clicks that fold it. Set again after every render
+// because a render may replace the markup.
+function markTitle(unit) {
+  const lab = unit.querySelector('.lab:not(.sample-tag)');
+  if (!lab || lab.classList.contains('fold-title')) return;
+  lab.classList.add('fold-title');
+  lab.dataset.hit = '';
+}
+
 function renderWidget(key) {
   const el = scene.querySelector('[data-widget="' + key + '"]');
+  const unit = el.closest('[data-fold]');
+  // A folded unit shows nothing that needs drawing, except the core's status line.
+  if (unit.classList.contains('folded') && key !== 'core') return;
   WIDGETS[key].render(el, state[key], Date.now());
   markSample(el, !received.has(key));
+  markTitle(unit);
+}
+
+// --- folding ----------------------------------------------------------
+function motionNeeded() {
+  return !reduceMotion && isVisible() && scene.querySelector(MOVING) !== null;
+}
+function syncMotion() {
+  if (motionNeeded()) startMotion(scene);
+  else stopMotion();
+}
+
+// Folds exactly `list`; `instant` skips the sliding (state coming from the app).
+function applyFolds(list, instant) {
+  folds = cleanFolds(list);
+  if (instant) scene.classList.add('no-anim');
+  for (const id of FOLD_IDS) {
+    const unit = scene.querySelector('[data-fold="' + id + '"]');
+    const folded = folds.includes(id);
+    if (unit.classList.contains('folded') === folded) continue;
+    unit.classList.toggle('folded', folded);
+    if (folded) unit.classList.add('was-folded');
+    else for (const el of unit.querySelectorAll('[data-widget]')) renderWidget(el.dataset.widget);
+  }
+  if (instant) {
+    void scene.offsetWidth;
+    scene.classList.remove('no-anim');
+  }
+  syncMotion();
 }
 
 function renderAll() {
@@ -93,7 +136,7 @@ function clockStep() {
 }
 function startTimers() {
   if (clockTimer === null) clockTimer = setInterval(clockStep, 1000);
-  if (!reduceMotion) startMotion(scene);
+  syncMotion();
   typingStep();
 }
 function stopTimers() {
@@ -109,6 +152,8 @@ onUpdate((patch) => {
     if (key === 'env') {
       Object.assign(state.env, value);
       applyLayout();
+    } else if (key === 'folds') {
+      applyFolds(value, true);
     } else if (key in WIDGETS) {
       state[key] = value;
       received.add(key);
@@ -140,8 +185,16 @@ onBoot(() => {
 
 window.addEventListener('resize', applyLayout);
 
-// Clicking the AI core tells the app (the only [data-hit] element so far).
+// Clicking a title folds its unit; clicking the AI core ring tells the app.
 scene.addEventListener('click', (e) => {
+  const title = e.target.closest('.fold-title');
+  if (title) {
+    const id = title.closest('[data-fold]').dataset.fold;
+    const next = toggleFold(folds, id);
+    applyFolds(next, false);
+    post({ type: 'fold', id, folded: next.includes(id) });
+    return;
+  }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });
 });
 

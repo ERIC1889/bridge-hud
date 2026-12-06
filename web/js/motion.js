@@ -26,19 +26,23 @@ function spinPeriod(el) {
   return el.classList.contains('fast') ? 7 : el.classList.contains('rev') ? 30 : 48;
 }
 
+// Parts inside a folded unit are not shown, so they are left alone.
+const LIVE = '.unit:not(.folded) ';
+export const MOVING = LIVE + ':is(.spin,.pulse,.bars,.ping)';
+
 function frame(scene, t) {
-  for (const el of scene.querySelectorAll('.spin')) {
+  for (const el of scene.querySelectorAll(LIVE + '.spin')) {
     el.style.transform = 'rotate(' + spinDeg(t, spinPeriod(el), el.classList.contains('rev')).toFixed(2) + 'deg)';
   }
-  for (const el of scene.querySelectorAll('.pulse')) {
+  for (const el of scene.querySelectorAll(LIVE + '.pulse')) {
     const p = pulse(t);
     el.style.transform = 'scale(' + p.scale.toFixed(3) + ')';
     el.style.opacity = p.opacity.toFixed(3);
   }
-  for (const g of scene.querySelectorAll('.bars')) {
+  for (const g of scene.querySelectorAll(LIVE + '.bars')) {
     [...g.children].forEach((el, i) => { el.style.transform = 'scaleY(' + barScale(t, i).toFixed(3) + ')'; });
   }
-  for (const el of scene.querySelectorAll('.ping')) {
+  for (const el of scene.querySelectorAll(LIVE + '.ping')) {
     const p = ping(t);
     el.style.transform = 'scale(' + p.scale.toFixed(3) + ')';
     el.style.opacity = p.opacity.toFixed(3);

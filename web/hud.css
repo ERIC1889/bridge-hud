@@ -80,3 +80,37 @@ body.standalone { background: #030712; }
 @keyframes hud-blink{0%,50%{opacity:1}51%,100%{opacity:0}}
 @keyframes hud-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.live .caret{animation:none}.live .boot{opacity:1;animation:none}}
+
+/* folding: columns flow, units have a fixed height that follows the fold */
+.col{position:absolute;left:0;right:0;top:var(--top);pointer-events:none}
+.col .hud{pointer-events:auto}
+.unit{position:relative;transition:height .3s ease}
+.no-anim .unit{transition:none}
+@media (prefers-reduced-motion:reduce){.unit{transition:none}}
+[data-fold=briefing]{height:5.4em}[data-fold=briefing].folded{height:1.2em}
+[data-fold=today]{height:17em}[data-fold=today].folded{height:4.4em}
+[data-fold=carryon]{height:14.8em}[data-fold=carryon].folded{height:3.4em}
+[data-fold=captures]{height:7.3em}[data-fold=captures].folded{height:1.2em}
+[data-fold=fixture]{height:7.2em}[data-fold=fixture].folded{height:1.2em}
+[data-fold=core]{height:15.5em}[data-fold=core].folded{height:3.4em}
+/* a unit that was ever folded must not replay its appearance animation when shown again */
+.was-folded .boot{opacity:1;animation:none !important}
+
+.fold-title{position:relative;display:block;width:fit-content;cursor:pointer}
+[data-fold=fixture] .fold-title,[data-fold=core] .fold-title{margin-left:auto}
+.fold-title::after{content:"";position:absolute;left:100%;top:50%;width:.5em;height:.5em;margin:-.42em 0 0 .75em;
+  border:solid currentColor;border-width:0 .13em .13em 0;transform:rotate(45deg);opacity:0;transition:opacity .15s,transform .15s}
+.fold-title:hover::after{opacity:.85}
+.folded .fold-title::after{opacity:.85;transform:translateY(.1em) rotate(-45deg)}
+
+.folded [data-widget=briefing]>:not(.lab),
+.folded [data-widget=today]>.ev,
+.folded [data-widget=carryon]>:not(.br):not(.row),
+.folded [data-widget=captures]>:not(.hrow),
+.folded [data-widget=fixture]>:not(.lab),
+.folded [data-widget=dial],
+.folded [data-ring],
+.folded [data-label]>:not(.lab:first-child):not(.st){display:none}
+.folded [data-widget=today]{left:4em !important;top:0 !important}
+.folded [data-widget=today]>.btns{margin-top:.6em !important}
+.folded [data-label]{right:12.5em !important;top:0 !important}

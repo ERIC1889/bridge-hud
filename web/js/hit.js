@@ -40,6 +40,7 @@ export function watchRects() {
   });
   window.addEventListener('load', schedule);
   document.addEventListener('animationend', schedule); // boot animation changes the box
+  document.addEventListener('transitionend', schedule); // a fold slides the units below
   requestAnimationFrame(schedule);
   // Hidden: no timer runs. Anything that changed meanwhile is measured on return.
   onVisible((v) => {

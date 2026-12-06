@@ -1,0 +1,18 @@
+// The units that can be folded, in the order they are stored and sent.
+export const FOLD_IDS = ['briefing', 'today', 'carryon', 'captures', 'fixture', 'core'];
+
+// Anything in, an array out: known names only, each once, in FOLD_IDS order.
+export function cleanFolds(value) {
+  if (!Array.isArray(value)) return [];
+  return FOLD_IDS.filter((id) => value.includes(id));
+}
+
+// A new array with `id` added or removed. An unknown name changes nothing.
+export function toggleFold(folds, id) {
+  const next = new Set(cleanFolds(folds));
+  if (FOLD_IDS.includes(id)) {
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+  }
+  return cleanFolds([...next]);
+}

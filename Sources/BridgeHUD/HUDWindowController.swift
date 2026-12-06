@@ -23,6 +23,8 @@ final class HUDWindowController: NSObject {
     private let webView: WKWebView
     private var placement: HUDPlacement
     private var scale: Double
+    private let stateFile: URL
+    private var folded: [String]
     private let proxy = MessageProxy()
     private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
@@ -34,9 +36,11 @@ final class HUDWindowController: NSObject {
         (webView.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value ?? 0
     }
 
-    init(placement: HUDPlacement, webRoot: URL, scale: Double) {
+    init(placement: HUDPlacement, webRoot: URL, scale: Double, stateFile: URL) {
         self.placement = placement
         self.scale = scale
+        self.stateFile = stateFile
+        self.folded = FoldStore.load(from: stateFile)
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(SchemeHandler(root: webRoot), forURLScheme: SchemeHandler.scheme)
@@ -122,12 +126,24 @@ final class HUDWindowController: NSObject {
         if type == "ready" {
             Log.write("web ready")
             sendEnv()
+            send(["folds": folded])
             onReady?()
         }
         if type == "hit" { mouseTracker.hitMap = HitMap(rects: Self.rects(from: msg)) }
         if type == "core.ack" { Log.write("msg core.ack") }
+        if type == "fold" { handleFold(msg) }
         if type == "paint" { onPaint?(Self.rects(from: msg)) }
         onMessage?(msg)
+    }
+
+    /// Remembers a widget being folded or unfolded. The log carries only the name and the new state.
+    private func handleFold(_ msg: [String: Any]) {
+        guard let id = msg["id"] as? String, let isFolded = msg["folded"] as? Bool,
+              !id.isEmpty, id.count <= 32, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
+        folded.removeAll { $0 == id }
+        if isFolded { folded.append(id) }
+        Log.write("fold \(id) \(isFolded)")
+        do { try FoldStore.save(folded, to: stateFile) } catch { Log.write("fold save failed") }
     }
 
     private static func rects(from msg: [String: Any]) -> [CGRect] {

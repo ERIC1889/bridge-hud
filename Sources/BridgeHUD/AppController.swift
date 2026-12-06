@@ -101,7 +101,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         if let hud {
             hud.apply(placement: placement)
         } else {
-            let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale)
+            let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale,
+                                           stateFile: Paths.stateFile(home: home))
             self.hud = hud
             loggedStart = false // the new page runs in a new web process; log a fresh start line
             watchWebRoot()
