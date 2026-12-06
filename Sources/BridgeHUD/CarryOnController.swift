@@ -38,6 +38,7 @@ final class CarryOnController {
         let loaded = CarryOnStore.load(from: file)
         data = loaded.data
         keepBroken = !loaded.readable
+        if !loaded.readable { Log.write("carryon store unreadable") } // a missing file counts as readable
     }
 
     var currentProject: Project? { CarryOnStore.currentProject(data, projects: projects) }
@@ -183,20 +184,21 @@ final class CarryOnController {
         }
     }
 
-    /// A timed-out read keeps what was read before, so a slow repository is not shown as missing.
+    /// A timed-out read is logged as `slow` but keeps what was read before, so a slow repository is not shown as missing.
     private func apply(_ state: RepoState) {
         let word: String
         switch state {
-        case .timedOut: return
+        case .timedOut: word = "slow"
         case .ok: word = "ok"
         case .notARepo: word = "norepo"
         case .denied: word = "denied"
         }
-        repo = state
         if word != loggedGitWord {
             loggedGitWord = word
             Log.write("carryon git state=\(word)")
         }
+        guard state != .timedOut else { return }
+        repo = state
         push()
     }
 

@@ -27,8 +27,10 @@ final class HUDWindowController: NSObject {
     private var placement: HUDPlacement
     private var scale: Double
     private let stateFile: URL
-    private var folded: [String]
+    /// Names of the folded units, as remembered in the state file.
+    private(set) var folded: [String]
     private let proxy = MessageProxy()
+    private var mouseUpMonitor: Any?
     private var crashReloads = ReloadThrottle(interval: 10)
     private var pendingReload: Timer?
     private var sent = SentValues()
@@ -77,6 +79,12 @@ final class HUDWindowController: NSObject {
 
         super.init()
         mouseTracker = MouseTracker(panel: panel)
+        // Only looks: the event goes on to the page unchanged. Holds the controller weakly and is removed in close().
+        mouseUpMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp, .otherMouseUp]) { [weak self] event in
+            let window = event.window
+            MainActor.assumeIsolated { self?.mouseReleased(in: window) }
+            return event
+        }
         proxy.target = self
         config.userContentController.add(proxy, name: "hud")
         webView.navigationDelegate = proxy
@@ -160,6 +168,8 @@ final class HUDWindowController: NSObject {
         pendingReload = nil
         webView.navigationDelegate = nil
         mouseTracker.isEnabled = false
+        if let mouseUpMonitor { NSEvent.removeMonitor(mouseUpMonitor) }
+        mouseUpMonitor = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "hud")
         panel.orderOut(nil)
         panel.close()
@@ -187,6 +197,20 @@ final class HUDWindowController: NSObject {
     /// Messages sent by a click inside the HUD that leaves nothing to type into.
     /// `carryon.edit` is not one: the edit panel takes the keyboard and gives it back when it closes.
     private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open"]
+
+    /// How long after a button is released in the HUD the keyboard is handed back, whatever message the press sent.
+    private static let releaseAfterMouseUp: TimeInterval = 0.25
+
+    /// A press in the HUD may end without any of the messages above: dragged off before release, the right or another
+    /// button, markup rebuilt under the pointer, an edit request that is refused. So every release in the HUD panel
+    /// hands the keyboard back a moment later. An edit panel that opened meanwhile holds the keyboard itself, and then
+    /// `releaseKeyIfHeld` does nothing.
+    private func mouseReleased(in window: NSWindow?) {
+        guard window === panel else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.releaseAfterMouseUp) { [weak self] in
+            MainActor.assumeIsolated { self?.releaseKeyIfHeld() }
+        }
+    }
 
     /// A click inside the HUD makes the panel the key window, so the user's typing would no longer reach the app
     /// they were using. Taking the panel off screen and straight back leaves no key window; the HUD stays visible.

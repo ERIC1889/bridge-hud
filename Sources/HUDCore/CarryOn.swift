@@ -44,7 +44,8 @@ public enum CarryOnStore {
     }
 
     /// No file: empty and readable. A file that cannot be understood: empty and not readable.
-    /// One malformed memo is skipped on its own.
+    /// A malformed memo is skipped on its own and the rest is read, but the file then counts as not readable,
+    /// so the first save keeps the old file as `.broken` instead of dropping that memo unseen.
     public static func load(from url: URL) -> (data: CarryOnData, readable: Bool) {
         guard FileManager.default.fileExists(atPath: url.path) else { return (CarryOnData(), true) }
         guard let raw = try? Data(contentsOf: url),
@@ -52,16 +53,17 @@ public enum CarryOnStore {
             return (CarryOnData(), false)
         }
         var memos: [String: Memo] = [:]
+        var skipped = false
         if let list = object["memos"] as? [String: Any] {
             for (name, value) in list {
                 guard let entry = value as? [String: Any],
                       let text = entry["text"] as? String,
                       let seconds = (entry["editedAt"] as? NSNumber).flatMap({ $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.doubleValue })
-                else { continue }
+                else { skipped = true; continue }
                 memos[name] = Memo(text: text, editedAt: Date(timeIntervalSince1970: seconds))
             }
         }
-        return (CarryOnData(current: object["current"] as? String, memos: memos), true)
+        return (CarryOnData(current: object["current"] as? String, memos: memos), !skipped)
     }
 
     /// With `keepBroken`, the file now on disk is first copied to `<name>.broken` (overwriting an older copy).

@@ -145,8 +145,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard !change.isEmpty else { return }
         config = loaded.config
         Log.write("config reload recreate=\(change.recreateWindow) scale=\(config.scale)")
-        // The project being edited may go or stop being current, and a new scale moves the line under the field.
-        if change.projectsChanged || change.scaleChanged { editPanel.cancel() }
+        // The project being edited may go or stop being current, and a new scale moves the line under the field: the
+        // edit ends, saved, while the carry-on panel still has the list it was opened with (setProjects comes last).
+        if change.projectsChanged || change.scaleChanged { editPanel.finishSaving() }
         if change.recreateWindow {
             closeHUD()
             alertPanel?.close() // it may serve a different web folder now
@@ -181,7 +182,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     private func closeHUD() {
-        editPanel.cancel()
+        editPanel.finishSaving()
         hud?.close()
         hud = nil
         monitor?.stop()
@@ -193,8 +194,13 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     @objc private func screensChanged() {
-        editPanel.cancel() // the line may have moved
+        editPanel.finishSaving() // the line may have moved
         refreshHUD()
+    }
+
+    /// An edit still open on quit is saved before the process ends (`finishSaving` writes before it returns).
+    func applicationWillTerminate(_ notification: Notification) {
+        editPanel.finishSaving()
     }
 
     private var webRoot: URL {
@@ -232,6 +238,8 @@ final class AppController: NSObject, NSApplicationDelegate {
                     self.pushCore()
                 case "carryon.edit":
                     self.editLine(msg)
+                case "fold":
+                    self.updateCarryOnVisible()
                 default:
                     self.carryOn?.handle(msg)
                 }
@@ -241,9 +249,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Lays the edit field over the pressed line. When it ends, the line is saved (Enter, a click elsewhere) or left
-    /// as it was (Esc), and the keyboard goes back to the app the user was typing in. The text goes only to the
-    /// project the field was opened for: if another project is current by then, it is dropped.
+    /// Lays the edit field over the pressed line. When it ends, the line is saved (Enter, a click elsewhere, the app
+    /// ending the edit) or left as it was (Esc), and the keyboard goes back to the app the user was typing in. The text
+    /// goes only to the project the field was opened for: if another project is current by then, it is dropped.
     private func editLine(_ msg: [String: Any]) {
         guard let request = EditRequest(message: msg), let hud, let carryOn, let project = carryOn.currentProject,
               !editPanel.isOpen else { return }
@@ -277,7 +285,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             hud.call("window.hud && window.hud.setVisible(\(visible))")
             hud.mouseTracker.isEnabled = visible
             self?.setScanning(visible)
-            self?.carryOn?.setVisible(visible)
+            self?.updateCarryOnVisible()
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
         hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }
@@ -292,7 +300,13 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         monitor.start()
         setScanning(monitor.isVisible)
-        carryOn?.setVisible(monitor.isVisible)
+        updateCarryOnVisible()
+    }
+
+    /// Git is read only while the carry-on panel can be seen: the HUD visible and the panel not folded (spec 4.9).
+    /// Folded, it still shows and switches its project; unfolding reads at once.
+    private func updateCarryOnVisible() {
+        carryOn?.setVisible(monitor?.isVisible == true && hud?.folded.contains("carryon") == false)
     }
 
     @objc private func reloadHUD() { hud?.reload() }

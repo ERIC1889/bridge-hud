@@ -12,7 +12,8 @@ public struct EditRequest: Equatable, Sendable {
         self.fontPx = fontPx
     }
 
-    /// nil unless x, y, w, h and fontPx are finite numbers with w in 20...4000, h in 8...400, fontPx in 8...200.
+    /// nil unless x, y, w, h and fontPx are finite numbers with w in 20...4000, h in 8...1200, fontPx in 8...200.
+    /// A long line wraps on the page, so its rectangle can be many lines tall and must still open the field.
     public init?(message: [String: Any]) {
         func number(_ key: String) -> Double? {
             guard let n = message[key] as? NSNumber, n !== kCFBooleanTrue, n !== kCFBooleanFalse,
@@ -21,7 +22,7 @@ public struct EditRequest: Equatable, Sendable {
         }
         guard let x = number("x"), let y = number("y"), let w = number("w"), let h = number("h"),
               let fontPx = number("fontPx"),
-              (20...4000).contains(w), (8...400).contains(h), (8...200).contains(fontPx) else { return nil }
+              (20...4000).contains(w), (8...1200).contains(h), (8...200).contains(fontPx) else { return nil }
         self.init(rect: CGRect(x: x, y: y, width: w, height: h), fontPx: fontPx)
     }
 

@@ -50,8 +50,9 @@ private final class EditPanel: NSPanel {
 }
 
 /// The one-line edit field laid over the carry-on line. A plain `NSTextField`, so Korean input, selection and the
-/// caret behave as in any Mac text field. It ends three ways, all in `finish(save:)`: Enter saves, Esc cancels,
-/// losing the keyboard (a click on another window) saves.
+/// caret behave as in any Mac text field. It ends four ways, all in `finish(save:)`: Enter saves, Esc cancels,
+/// losing the keyboard (a click on another window) saves, and the app ending it (`finishSaving()`) saves.
+/// Esc is the only way the typed text is thrown away.
 @MainActor
 final class EditPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// The text field draws its text this far inside its edges; the panel is wider by as much on each side,
@@ -66,10 +67,10 @@ final class EditPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate
 
     var isOpen: Bool { onEnd != nil }
 
-    /// `frame` is the line on the screen. `onEnd(text)` after Enter or when the panel loses the keyboard;
-    /// `onEnd(nil)` after Esc. Called exactly once.
+    /// `frame` is the line on the screen. `onEnd(text)` after Enter, when the panel loses the keyboard or when the app
+    /// ends the edit; `onEnd(nil)` after Esc. Called exactly once.
     func open(frame: NSRect, fontSize: CGFloat, text: String, onEnd: @escaping (String?) -> Void) {
-        cancel() // an edit still open ends before the next one starts, so its onEnd is not lost
+        finishSaving() // an edit still open ends before the next one starts, so its onEnd is not lost
         let (panel, field) = ensurePanel()
         self.onEnd = onEnd
         field.font = Self.font(size: fontSize)
@@ -88,8 +89,10 @@ final class EditPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate
         }
     }
 
-    /// Ends an open edit as if Esc was pressed.
-    func cancel() { finish(save: false) }
+    /// Ends an open edit as if Enter was pressed, for the endings the app causes (screens, settings, closing the HUD,
+    /// quitting). Synchronous: when it returns `onEnd` has run, so a line that is kept has been written. Nothing happens
+    /// if no edit is open.
+    func finishSaving() { finish(save: true) }
 
     /// Where every ending meets. `onEnd` is taken before anything that can call back in: `orderOut` makes the
     /// panel lose the keyboard, and `windowDidResignKey` then finds no edit open.

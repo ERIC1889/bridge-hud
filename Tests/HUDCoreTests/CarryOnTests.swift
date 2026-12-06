@@ -49,14 +49,26 @@ private let projects = [Project(name: "A", path: "/a"), Project(name: "B", path:
         #expect(kept == "{ 손으로 고치다 만 파일")
         #expect(CarryOnStore.load(from: url).data.current == "A")
     }
-    @Test func oneBadMemoIsSkipped() throws {
+    @Test func aBadMemoIsSkippedAndTheFileCountsAsUnreadable() throws {
         let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("carryon.json")
         try Data(#"{"current":7,"memos":{"A":{"text":"좋은 것","editedAt":100},"B":{"text":3},"C":"x"}}"#.utf8).write(to: url)
         let r = CarryOnStore.load(from: url)
-        #expect(r.readable)
+        #expect(!r.readable)
         #expect(r.data == CarryOnData(current: nil, memos: ["A": Memo(text: "좋은 것", editedAt: Date(timeIntervalSince1970: 100))]))
+    }
+    @Test func aMemoWithATextDateKeepsTheOldFileOnTheFirstSave() throws {
+        let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("carryon.json")
+        let old = #"{"current":"A","memos":{"A":{"text":"좋은 것","editedAt":100},"B":{"text":"손으로 적은 것","editedAt":"어제"}}}"#
+        try Data(old.utf8).write(to: url)
+        let r = CarryOnStore.load(from: url)
+        #expect(!r.readable)
+        #expect(r.data == CarryOnData(current: "A", memos: ["A": Memo(text: "좋은 것", editedAt: Date(timeIntervalSince1970: 100))]))
+        try CarryOnStore.save(r.data, to: url, keepBroken: !r.readable)
+        #expect(try String(contentsOf: dir.appendingPathComponent("carryon.json.broken"), encoding: .utf8) == old)
     }
     @Test func currentIsTheStoredOneThenTheLatestEditedThenTheFirst() {
         let memos = ["A": Memo(text: "a", editedAt: at(2026, 12, 1, 9, 0)), "C": Memo(text: "c", editedAt: at(2026, 12, 5, 9, 0)),
