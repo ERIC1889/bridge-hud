@@ -45,6 +45,13 @@ function ring(dash) {
     + '</svg>';
 }
 
+const LABEL = '<div class="lab">Claude</div><div class="st"></div><div class="el num"></div>'
+  + '<div class="pj"></div><div class="cnt"></div><div class="lab tk"></div>';
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
 // el contains [data-ring] and [data-label]. data: { phase, since, tokensLabel, ringFraction, ... }
 export function render(el, data, now = Date.now()) {
   const v = coreView(data, now / 1000);
@@ -54,8 +61,12 @@ export function render(el, data, now = Date.now()) {
   if (!el.closest('.folded')) { // a folded ring is not drawn; it catches up when unfolded
     const ringHtml = ring(v.ringDash);
     if (ringEl._html !== ringHtml) {
+      // In a settled phase the ticker has stopped, so the new centre light takes over the old one's look.
+      const old = ringEl.querySelector('.pulse');
+      const look = old && { transform: old.style.transform, opacity: old.style.opacity };
       ringEl._html = ringHtml;
       ringEl.innerHTML = ringHtml;
+      if (look) Object.assign(ringEl.querySelector('.pulse').style, look);
     }
   }
   if (el.dataset.phase !== data.phase) { // a new phase starts its motion from scratch
@@ -65,7 +76,7 @@ export function render(el, data, now = Date.now()) {
     for (const part of ringEl.querySelectorAll('.spin,.pulse,.bars>*')) { part.style.transform = ''; part.style.opacity = ''; }
     const st = el.querySelector('.st'); if (st) st.style.opacity = '';
   }
-  el.className = v.cls;
+  if (el.className !== v.cls) el.className = v.cls; // an unchanged write would still wake the hit observer
   // The label is built once; afterwards only its texts change, so the title keeps its node (a click is never
   // lost to a rebuild) and the attention blink keeps running on the status line.
   const labelEl = el.querySelector('[data-label]');
@@ -75,11 +86,4 @@ export function render(el, data, now = Date.now()) {
   setText(labelEl.querySelector('.pj'), v.project);
   setText(labelEl.querySelector('.cnt'), v.count);
   setText(labelEl.querySelector('.tk'), v.tokens);
-}
-
-const LABEL = '<div class="lab">Claude</div><div class="st"></div><div class="el num"></div>'
-  + '<div class="pj"></div><div class="cnt"></div><div class="lab tk"></div>';
-
-function setText(node, text) {
-  if (node.textContent !== text) node.textContent = text;
 }
