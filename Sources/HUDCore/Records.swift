@@ -13,9 +13,57 @@ public struct Record: Equatable, Sendable {
     }
 }
 
+extension Record {
+    /// What a row names its record by: when, what kind, and a mark of its words. Records alike in all three share
+    /// the name; the newest of them is then meant.
+    public var key: String { "\(Int(at.timeIntervalSince1970))-\(kind.rawValue)-\(Fingerprint.of(text))" }
+}
+
 extension Journal {
     /// A journal larger than this is not read: the HUD shows a few lines of it and Codex gets it in one request.
     public static let maxBytes = 1_000_000
+
+    /// `text` (a journal file's content) with the lowest line that reads as `record` rewritten as `replacement` (its
+    /// time stays), or taken out when `replacement` is nil. Every other line, and every line ending, stays as it is.
+    /// nil: no line reads as `record`, or the replacement cannot be a record line.
+    public static func changing(_ record: Record, to replacement: (kind: EntryKind, text: String)?, in text: String, calendar: Calendar) -> String? {
+        var line: String?
+        if let replacement {
+            let words = EntryText.clean(replacement.text)
+            guard replacement.kind != .memo, !words.isEmpty else { return nil }
+            line = self.line(kind: replacement.kind, text: words, at: record.at, calendar: calendar)
+        }
+        // The lines with their own endings ("\n", "\r\n", or none at the end of the file).
+        var parts: [(body: Substring, end: Substring)] = []
+        var start = text.startIndex
+        for i in text.indices where text[i].isNewline {
+            let after = text.index(after: i)
+            parts.append((text[start..<i], text[i..<after]))
+            start = after
+        }
+        if start < text.endIndex { parts.append((text[start...], "")) }
+        guard let found = parts.lastIndex(where: { records(in: String($0.body), calendar: calendar) == [record] }) else { return nil }
+        var out = ""
+        for (n, part) in parts.enumerated() {
+            if n == found {
+                if let line { out += line + part.end }
+            } else {
+                out += part.body + part.end
+            }
+        }
+        return out
+    }
+
+    /// Rewrites or takes out `record` in `file`. False when the file is missing, too large, not text, or holds no
+    /// line that reads as `record` (it was edited meanwhile); the file is then left alone.
+    public static func change(_ record: Record, to replacement: (kind: EntryKind, text: String)?, in file: URL, calendar: Calendar) throws -> Bool {
+        guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxBytes,
+              let data = try? Data(contentsOf: file), let text = String(data: data, encoding: .utf8),
+              let next = changing(record, to: replacement, in: text, calendar: calendar) else { return false }
+        try Data(next.utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return true
+    }
 
     /// The records in a journal's text, in the file's order. Anything that is not a record line (the heading, notes
     /// written by hand, a line whose date does not exist) is skipped.
@@ -94,7 +142,7 @@ public enum LogView {
             "hotkey": hotkey,
             "items": recent.map { entry -> [String: Any] in
                 let r = entry.element
-                return ["kind": r.kind.rawValue, "label": r.kind.label, "text": r.text,
+                return ["id": r.key, "kind": r.kind.rawValue, "label": r.kind.label, "text": r.text,
                         "when": RecordTime.label(r.at, now: now, calendar: calendar),
                         "old": !calendar.isDate(r.at, inSameDayAs: now)]
             },

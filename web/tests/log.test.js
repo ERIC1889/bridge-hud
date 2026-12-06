@@ -101,3 +101,25 @@ test('the last memos are listed under the buttons of Today, a waiting one marked
   assert.ok(!html(renderToday, { events: [], unsent: 0, canStart: true }).includes('class="memos"'));
   assert.ok(!html(renderToday, { events: [], unsent: 0, canStart: true, memos: 'x' }).includes('class="memos"'));
 });
+test('a record that has a name can be pressed to rewrite or remove it', () => {
+  const items = [
+    { id: '1765076520-problem-ab12', kind: 'problem', label: '문제', text: '끊기면', when: '12:02', old: false },
+    { id: '"><b>', kind: 'fix', label: '해결', text: '이름이 이상한 줄', when: '12:03', old: false },
+    { kind: 'decision', label: '결정', text: '이름 없는 줄', when: '12:04', old: true },
+  ];
+  const h = html(render, { ...LOG, items });
+  assert.ok(h.includes('<div class="ent" data-act="edit" data-id="1765076520-problem-ab12" data-hit><span class="kind">'));
+  assert.ok(h.includes('<div class="ent"><span class="kind">' + kindIcon('fix') + '해결</span>'));
+  assert.ok(h.includes('<div class="ent old"><span class="kind">' + kindIcon('decision') + '결정</span>'));
+  assert.equal(h.match(/data-act="edit"/g).length, 1);
+});
+test('a memo that has a name can be pressed too, waiting or not', () => {
+  const memos = [
+    { id: '1765076520-ab12', text: '우유', when: '12:02', waiting: true, old: false },
+    { id: 7, text: '둘째', when: '어제 23:05', waiting: false, old: true },
+  ];
+  const h = html(renderToday, { events: [], unsent: 1, canStart: true, memos });
+  assert.ok(h.includes('<div class="ent wait" data-act="memo-edit" data-id="1765076520-ab12" data-hit><span class="kind">'));
+  assert.ok(h.includes('<div class="ent old"><span class="kind">'));
+  assert.equal(h.match(/data-act="memo-edit"/g).length, 1);
+});

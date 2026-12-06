@@ -3,7 +3,9 @@ import HUDCore
 
 /// Quick memos on their way to Notion. A memo is written to the queue file first and leaves it only when Notion
 /// has taken it, so nothing typed is lost while the network, the key or the page is missing.
-/// The log gets fixed words and numbers only: never a memo's text, the key or the page.
+/// A memo rewritten or removed in the HUD is changed in Notion too when Notion named its line as it took it
+/// (the user chose this on 2026-12-07): the change waits in the same file until Notion has made it.
+/// The log gets fixed words and numbers only: never a memo's text, the key, the page or a line's name.
 @MainActor
 final class MemoController {
     private enum Delivery: Sendable {
@@ -48,13 +50,53 @@ final class MemoController {
         session = URLSession(configuration: config)
     }
 
-    var unsentCount: Int { queue.items.count }
+    /// Memos not sent yet and changes Notion has not made yet.
+    var unsentCount: Int { queue.waitingCount }
 
-    /// The newest memos for the HUD, newest first.
     /// The quick memos kept on this Mac, oldest first.
     var recentItems: [MemoQueue.Item] { recent }
 
-    var recentRows: [[String: Any]] { RecentMemos.rows(recent, waiting: queue.items, now: Date(), calendar: .current) }
+    /// The memo a row of the HUD names.
+    func item(for key: String) -> MemoQueue.Item? {
+        MemoEdit.index(of: key, in: recent).map { recent[$0] }
+    }
+
+    /// Whether a change to the memo reaches Notion: it is still to be sent, or Notion named its line as it took it.
+    func reachesNotion(_ item: MemoQueue.Item) -> Bool {
+        item.block != nil || queue.items.contains { $0.at == item.at }
+    }
+
+    /// The memo gets new words, here and in Notion. False when it is not there any more or could not be kept.
+    func rewrite(key: String, text: String) -> Bool {
+        guard let next = MemoEdit.rewrite(MemoEdit.State(recent: recent, queue: queue), key: key, text: text) else { return false }
+        return keep(next, word: "rewritten")
+    }
+
+    /// The memo goes from the HUD's list, and from Notion (to its trash) when Notion has it.
+    func remove(key: String) -> Bool {
+        guard let next = MemoEdit.remove(MemoEdit.State(recent: recent, queue: queue), key: key) else { return false }
+        return keep(next, word: "removed")
+    }
+
+    /// The queue file first: what Notion is to be told must not be lost. Then this Mac's list.
+    private func keep(_ next: MemoEdit.State, word: String) -> Bool {
+        guard next != MemoEdit.State(recent: recent, queue: queue) else { return true }
+        guard save(next.queue) else { return false }
+        queue = next.queue
+        recent = next.recent
+        saveRecent()
+        Log.write("memo \(word) waiting=\(queue.waitingCount)")
+        onChange?()
+        retryNow()
+        return true
+    }
+
+    private func saveRecent() {
+        do { try MemoQueue(items: recent).save(to: recentFile) } catch { Log.write("memo list save failed") }
+    }
+
+    /// The newest memos for the HUD, newest first.
+    var recentRows: [[String: Any]] { RecentMemos.rows(recent, queue: queue, now: Date(), calendar: .current) }
 
     /// Sends what was left from before.
     func start() { flush() }
@@ -74,7 +116,7 @@ final class MemoController {
         queue = next
         if let item = next.items.last {
             recent = RecentMemos.adding(item, to: recent)
-            do { try MemoQueue(items: recent).save(to: recentFile) } catch { Log.write("memo list save failed") }
+            saveRecent()
         }
         Log.write("memo kept unsent=\(queue.items.count)")
         onChange?()
@@ -105,19 +147,81 @@ final class MemoController {
         }
     }
 
-    /// Sends the oldest memo; each success sends the next. One request at a time.
+    /// Sends the oldest memo, and when none is left makes the oldest change; each success goes on to the next.
+    /// One request at a time.
     private func flush() {
-        guard !sending, let first = queue.items.first else { return }
-        guard let page = Notion.pageID(from: pageSetting) else {
-            wait(for: "nopage")
-            return
-        }
-        sending = true
+        guard !sending else { return }
         let session = self.session
-        Task { [weak self] in
-            let delivery = await Self.deliver(first.text, page: page, session: session)
-            self?.delivered(first, delivery)
+        if let first = queue.items.first {
+            guard let page = Notion.pageID(from: pageSetting) else {
+                wait(for: "nopage")
+                return
+            }
+            sending = true
+            Task { [weak self] in
+                let delivery = await Self.deliver(first.text, page: page, session: session)
+                self?.delivered(first, delivery)
+            }
+        } else if let change = queue.changes.first {
+            sending = true
+            Task { [weak self] in
+                let delivery = await Self.apply(change, session: session)
+                self?.changed(change, delivery)
+            }
         }
+    }
+
+    /// Off the main thread, like `deliver`: the line named in `change` gets its new words or goes to Notion's trash.
+    nonisolated private static func apply(_ change: MemoQueue.Change, session: URLSession) async -> Delivery {
+        guard let token = readKey() else { return .noKey }
+        let request = change.text.map { Notion.updateRequest(block: change.block, token: token, text: $0) }
+            ?? Notion.deleteRequest(block: change.block, token: token)
+        guard let request else { return .badKey }
+        do {
+            let (_, response) = try await session.data(for: request)
+            let http = response as? HTTPURLResponse
+            return .answer(status: http?.statusCode, body: nil, retryAfter: http?.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) })
+        } catch {
+            return .answer(status: nil, body: nil, retryAfter: nil)
+        }
+    }
+
+    private func changed(_ change: MemoQueue.Change, _ delivery: Delivery) {
+        sending = false
+        switch delivery {
+        case .noKey:
+            wait(for: "nokey")
+            retry(after: Self.refusedRetry)
+        case .badKey:
+            // A change that cannot be put into a request never will be: it must not hold up the ones behind it.
+            dropChange(change, word: "dropped status=0")
+        case .answer(let status, _, let retryAfter):
+            switch Notion.changeOutcome(status: status) {
+            case .done:
+                dropChange(change, word: "done")
+            case .gone(let code):
+                dropChange(change, word: "dropped status=\(code)")
+            case .refused(let code):
+                wait(for: "change-refused\(code)")
+                retry(after: Self.refusedRetry)
+            case .later:
+                attempt += 1
+                Log.write("memo change later attempt=\(attempt)")
+                retry(after: Notion.retryDelay(attempt: attempt, retryAfter: retryAfter))
+            }
+        }
+    }
+
+    /// The change is finished with, made or not. A newer change put in its place while the request was on its way
+    /// stays.
+    private func dropChange(_ change: MemoQueue.Change, word: String) {
+        if queue.changes.first == change { queue.changes.removeFirst() }
+        _ = save(queue)
+        attempt = 0
+        waitingFor = nil
+        Log.write("memo change \(word) waiting=\(queue.waitingCount)")
+        onChange?()
+        flush()
     }
 
     /// Off the main thread: reading the key may wait for the user to answer the keychain's question.
@@ -127,7 +231,9 @@ final class MemoController {
         do {
             let (data, response) = try await session.data(for: request)
             let http = response as? HTTPURLResponse
-            return .answer(status: http?.statusCode, body: http?.statusCode == 503 ? data : nil,
+            // The body names the line the memo became (200), or says a 503 saved it after all.
+            let keep = http?.statusCode == 200 || http?.statusCode == 503
+            return .answer(status: http?.statusCode, body: keep ? data : nil,
                            retryAfter: http?.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) })
         } catch {
             return .answer(status: nil, body: nil, retryAfter: nil)
@@ -168,11 +274,17 @@ final class MemoController {
             case .sent:
                 // Out of the queue even when the file cannot be rewritten: the page has the line, and sending it
                 // again would add it again. (The file may then still hold it at the next start: one repeat at most.)
-                if queue.items.first == item { queue.items.removeFirst() }
+                // The line's name is remembered with the memo, so it can be rewritten or removed in Notion later;
+                // a memo rewritten or removed while this request was on its way gets its change now.
+                let block = Notion.blockID(status: status, body: body)
+                let next = MemoEdit.delivered(MemoEdit.State(recent: recent, queue: queue), sent: item, block: block)
+                queue = next.queue
+                recent = next.recent
                 _ = save(queue)
+                saveRecent()
                 attempt = 0
                 waitingFor = nil
-                Log.write("memo sent unsent=\(queue.items.count)")
+                Log.write("memo sent unsent=\(queue.items.count) named=\(block == nil ? 0 : 1)")
                 onChange?()
                 flush()
             case .refused(let code):

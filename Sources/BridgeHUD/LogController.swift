@@ -77,9 +77,32 @@ final class LogController {
         case "log.open":
             openFile()
             return true
+
         default:
             return false
         }
+    }
+
+    /// The record a row of the Log names, with the project it belongs to. Of records alike in time, kind and words
+    /// the lowest in the file is meant, as when it is changed.
+    func record(for id: String) -> (record: Record, project: String)? {
+        guard let project, let record = records.last(where: { $0.key == id }) else { return nil }
+        return (record, project)
+    }
+
+    /// Rewrites `record` in its project's journal (`replacement` nil: takes it out). False when the file no longer
+    /// holds the record as it was pressed, or cannot be written.
+    func change(_ record: Record, project name: String, to replacement: (kind: EntryKind, text: String)?) -> Bool {
+        let done: Bool
+        do {
+            done = try Journal.change(record, to: replacement, in: Journal.file(home: home, project: name), calendar: .current)
+        } catch {
+            Log.write("log change failed")
+            return false
+        }
+        Log.write(done ? (replacement == nil ? "log removed" : "log rewritten") : "log change missed")
+        if name == project { reload() } // the folder's watcher would do it half a second later
+        return done
     }
 
     /// The count was pressed: the journal opens in the Mac's app for Markdown files, to be read or edited there.

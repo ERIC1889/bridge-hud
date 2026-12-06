@@ -330,12 +330,14 @@ scene.addEventListener('click', (e) => {
   if (today) {
     const type = { calendar: 'calendar.allow', start: 'work.start', memo: 'memo.quick' }[today.dataset.act];
     if (type) post({ type });
+    else if (today.dataset.act === 'memo-edit') post({ type: 'memo.edit', id: today.dataset.id });
     return;
   }
   const logAct = e.target.closest('[data-widget="log"] [data-act]');
   if (logAct) {
     const type = { write: 'log.write', open: 'log.open' }[logAct.dataset.act];
     if (type) post({ type });
+    else if (logAct.dataset.act === 'edit') post({ type: 'log.edit', id: logAct.dataset.id });
     return;
   }
   const debriefAct = e.target.closest('[data-widget="debrief"] [data-act]');
@@ -370,7 +372,7 @@ let pointerAt = null;
 // Also after a redraw: the pointer may rest on a picture that was not there before, and no new position comes
 // until it moves.
 function applyHot() {
-  const next = pointerAt ? document.elementFromPoint(pointerAt.x, pointerAt.y)?.closest('.th, .shot, .fold-title, .brief [data-act]') ?? null : null;
+  const next = pointerAt ? document.elementFromPoint(pointerAt.x, pointerAt.y)?.closest('.th, .shot, .fold-title, .brief [data-act], .ent[data-act]') ?? null : null;
   if (next === hot) return;
   hot?.classList.remove('hot');
   hot = next;

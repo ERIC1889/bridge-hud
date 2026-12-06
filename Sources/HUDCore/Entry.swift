@@ -85,21 +85,55 @@ public enum Journal {
     }
 }
 
-/// Quick memos that have not reached Notion yet, oldest first. They stay on this Mac until they are sent.
+/// A short mark of a text, the same on every run: part of the name a row is pressed by.
+enum Fingerprint {
+    static func of(_ text: String) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325 // FNV-1a
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return String(hash, radix: 16)
+    }
+}
+
+/// Quick memos that have not reached Notion yet, oldest first, and the changes Notion has not heard of yet (a memo
+/// that was rewritten or removed after it was sent). They stay on this Mac until Notion has taken them.
 public struct MemoQueue: Codable, Equatable, Sendable {
     public struct Item: Codable, Equatable, Sendable {
         public var text: String
         public var at: Date
-        public init(text: String, at: Date) {
+        /// The name Notion gave the memo's line once it was there (32 hex digits); nil before, and for a memo sent
+        /// before lines were remembered.
+        public var block: String?
+        public init(text: String, at: Date, block: String? = nil) {
             self.text = text
             self.at = at
+            self.block = block
+        }
+    }
+
+    /// What Notion is still to be told about a line it has: its new words, or (`text` nil) that it is to go.
+    public struct Change: Codable, Equatable, Sendable {
+        public var block: String
+        public var text: String?
+        public init(block: String, text: String?) {
+            self.block = block
+            self.text = text
         }
     }
 
     public static let maxItems = 500
     public var items: [Item]
+    public var changes: [Change]
 
-    public init(items: [Item] = []) { self.items = items }
+    public init(items: [Item] = [], changes: [Change] = []) {
+        self.items = items
+        self.changes = changes
+    }
+
+    /// How much Notion has not taken yet: memos to send and changes to make.
+    public var waitingCount: Int { items.count + changes.count }
 
     public static func file(home: String) -> URL {
         Paths.configDir(home: home).appendingPathComponent("unsent-memos.json")
@@ -128,10 +162,20 @@ public struct MemoQueue: Codable, Equatable, Sendable {
             guard let fields = entry as? [String: Any], let raw = fields["text"] as? String,
                   let at = (fields["at"] as? String).flatMap({ stamp.date(from: $0) }) else { continue }
             let text = EntryText.clean(raw)
-            if !text.isEmpty { items.append(Item(text: text, at: at)) }
+            if !text.isEmpty { items.append(Item(text: text, at: at, block: Notion.blockName(fields["block"] as? String))) }
+        }
+        var changes: [Change] = []
+        for entry in root["changes"] as? [Any] ?? [] {
+            guard let fields = entry as? [String: Any], let block = Notion.blockName(fields["block"] as? String) else { continue }
+            guard let raw = fields["text"] as? String else {
+                if fields["text"] == nil || fields["text"] is NSNull { changes.append(Change(block: block, text: nil)) }
+                continue
+            }
+            let text = EntryText.clean(raw)
+            if !text.isEmpty { changes.append(Change(block: block, text: text)) }
         }
         let kept = Array(items.prefix(maxItems))
-        return (MemoQueue(items: kept), kept.count == list.count)
+        return (MemoQueue(items: kept, changes: Array(changes.prefix(maxItems))), kept.count == list.count)
     }
 
     public func save(to url: URL) throws {
@@ -159,16 +203,98 @@ public enum RecentMemos {
         Array((items + [item]).suffix(kept))
     }
 
-    /// The newest `shown` memos, newest first: `{text, when, waiting, old}`. `waiting` are the memos not yet in Notion.
-    public static func rows(_ items: [MemoQueue.Item], waiting: [MemoQueue.Item], now: Date, calendar: Calendar) -> [[String: Any]] {
+    /// The newest `shown` memos, newest first: `{id, text, when, waiting, old}`. `id` is what a press on the row
+    /// names the memo by. `waiting`: Notion does not have the memo as it reads here yet (it is not sent, or it was
+    /// rewritten since).
+    public static func rows(_ items: [MemoQueue.Item], queue: MemoQueue, now: Date, calendar: Calendar) -> [[String: Any]] {
         items.suffix(shown).reversed().map { item -> [String: Any] in
-            ["text": item.text, "when": RecordTime.label(item.at, now: now, calendar: calendar),
-             "waiting": waiting.contains(item), "old": !calendar.isDate(item.at, inSameDayAs: now)]
+            let waiting = queue.items.contains { $0.at == item.at } || queue.changes.contains { $0.block == item.block }
+            return ["id": MemoEdit.key(item), "text": item.text, "when": RecordTime.label(item.at, now: now, calendar: calendar),
+                    "waiting": waiting, "old": !calendar.isDate(item.at, inSameDayAs: now)]
         }
     }
 }
 
-/// The one Notion call the HUD makes: add a to-do line at the end of a page.
+/// Rewriting and removing quick memos. `recent` is this Mac's list (sent or not); the queue holds what Notion is
+/// still to get. A memo not sent yet is simply sent as it now reads, or not at all. A memo Notion has is changed
+/// there too when its line is known; one sent before lines were remembered changes on this Mac only.
+public enum MemoEdit {
+    public struct State: Equatable, Sendable {
+        public var recent: [MemoQueue.Item]
+        public var queue: MemoQueue
+        public init(recent: [MemoQueue.Item], queue: MemoQueue) {
+            self.recent = recent
+            self.queue = queue
+        }
+    }
+
+    /// What a row names its memo by: when it was written and a mark of its words.
+    public static func key(_ item: MemoQueue.Item) -> String {
+        "\(Int(item.at.timeIntervalSince1970))-\(Fingerprint.of(item.text))"
+    }
+
+    /// The newest memo named `key`, where it is in `recent`.
+    public static func index(of key: String, in recent: [MemoQueue.Item]) -> Int? {
+        recent.lastIndex { self.key($0) == key }
+    }
+
+    /// Where `item` waits in the queue to be sent: the entry written at the same time, with the same words when two
+    /// were written in one second.
+    private static func queued(_ item: MemoQueue.Item, in queue: MemoQueue) -> Int? {
+        queue.items.firstIndex { $0.at == item.at && $0.text == item.text } ?? queue.items.firstIndex { $0.at == item.at }
+    }
+
+    /// nil: there is no such memo, the new text is empty, or no more changes can be kept for Notion.
+    public static func rewrite(_ state: State, key: String, text raw: String) -> State? {
+        let text = EntryText.clean(raw)
+        guard !text.isEmpty, let i = index(of: key, in: state.recent) else { return nil }
+        let old = state.recent[i]
+        guard text != old.text else { return state }
+        var next = state
+        next.recent[i].text = text
+        if let q = queued(old, in: next.queue) {
+            next.queue.items[q].text = text
+        } else if let block = old.block {
+            next.queue.changes.removeAll { $0.block == block && $0.text != nil }
+            guard next.queue.changes.count < MemoQueue.maxItems else { return nil }
+            next.queue.changes.append(MemoQueue.Change(block: block, text: text))
+        }
+        return next
+    }
+
+    /// nil: there is no such memo, or no more changes can be kept for Notion.
+    public static func remove(_ state: State, key: String) -> State? {
+        guard let i = index(of: key, in: state.recent) else { return nil }
+        var next = state
+        let old = next.recent.remove(at: i)
+        if let q = queued(old, in: next.queue) {
+            next.queue.items.remove(at: q)
+        } else if let block = old.block {
+            next.queue.changes.removeAll { $0.block == block }
+            guard next.queue.changes.count < MemoQueue.maxItems else { return nil }
+            next.queue.changes.append(MemoQueue.Change(block: block, text: nil))
+        }
+        return next
+    }
+
+    /// Notion took `sent` (as it read when the request left) and named its line `block` (nil: it did not say).
+    /// The memo leaves the queue and its line is remembered. If it was rewritten or removed while the request was
+    /// on its way, Notion has the old words: a change follows.
+    public static func delivered(_ state: State, sent: MemoQueue.Item, block: String?) -> State {
+        var next = state
+        if let q = next.queue.items.firstIndex(where: { $0.at == sent.at }) {
+            let now = next.queue.items.remove(at: q)
+            if let r = next.recent.lastIndex(where: { $0.at == sent.at }) { next.recent[r].block = block }
+            if now.text != sent.text, let block { next.queue.changes.append(MemoQueue.Change(block: block, text: now.text)) }
+        } else if let block, !next.recent.contains(where: { $0.at == sent.at }) {
+            next.queue.changes.append(MemoQueue.Change(block: block, text: nil))
+        }
+        return next
+    }
+}
+
+/// The Notion calls the HUD makes: add a to-do line at the end of a page, and, for a memo rewritten or removed in
+/// the HUD, change that line's words or send it to Notion's trash.
 public enum Notion {
     public static let version = "2022-06-28"
     public static let keychainService = "local.bridgehud.notion"
@@ -200,25 +326,84 @@ public enum Notion {
         return hex.lowercased()
     }
 
-    /// nil when the page id or the key cannot be put into a request.
-    public static func request(pageID: String, token: String, text: String) -> URLRequest? {
+    /// A line's name as it goes into an address: 32 hex digits, lower case, no dashes; nil for anything else.
+    public static func blockName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let hex = raw.replacingOccurrences(of: "-", with: "").lowercased()
+        return hex.count == 32 && hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) ? hex : nil
+    }
+
+    /// A request to `path` under /v1/blocks/ with the key; nil when the key cannot be put into a request.
+    private static func call(_ method: String, path: String, token: String, body: [String: Any]?) -> URLRequest? {
         let key = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard pageID.count == 32, pageID.allSatisfy({ $0.isASCII && $0.isHexDigit }), !key.isEmpty,
-              key.allSatisfy({ $0.isASCII && !$0.isWhitespace && !$0.isNewline }),
-              let url = URL(string: "https://api.notion.com/v1/blocks/\(pageID)/children") else { return nil }
-        // Notion takes at most 2000 UTF-16 units in one text; whole characters are dropped from the end to fit.
-        var content = EntryText.clean(text)
-        while content.utf16.count > maxContentUnits { content.removeLast() }
-        let line: [String: Any] = ["object": "block", "type": "to_do",
-                                   "to_do": ["rich_text": [["type": "text", "text": ["content": content]]], "checked": false]]
-        guard let body = try? JSONSerialization.data(withJSONObject: ["children": [line]]) else { return nil }
+        guard !key.isEmpty, key.allSatisfy({ $0.isASCII && !$0.isWhitespace && !$0.isNewline }),
+              let url = URL(string: "https://api.notion.com/v1/blocks/" + path) else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.httpMethod = "PATCH"
+        request.httpMethod = method
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue(version, forHTTPHeaderField: "Notion-Version")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
+        if let body {
+            guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = data
+        }
         return request
+    }
+
+    /// Notion takes at most 2000 UTF-16 units in one text; whole characters are dropped from the end to fit.
+    private static func richText(_ text: String) -> [[String: Any]] {
+        var content = EntryText.clean(text)
+        while content.utf16.count > maxContentUnits { content.removeLast() }
+        return [["type": "text", "text": ["content": content]]]
+    }
+
+    /// nil when the page id or the key cannot be put into a request.
+    public static func request(pageID: String, token: String, text: String) -> URLRequest? {
+        guard pageID.count == 32, pageID.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        let line: [String: Any] = ["object": "block", "type": "to_do", "to_do": ["rich_text": richText(text), "checked": false]]
+        return call("PATCH", path: pageID + "/children", token: token, body: ["children": [line]])
+    }
+
+    /// The line named `block` gets new words. Whether it is ticked off is not sent, so that stays as it is in Notion.
+    public static func updateRequest(block: String, token: String, text: String) -> URLRequest? {
+        guard let name = blockName(block), name == block, !EntryText.clean(text).isEmpty else { return nil }
+        return call("PATCH", path: name, token: token, body: ["to_do": ["rich_text": richText(text)]])
+    }
+
+    /// The line named `block` goes to Notion's trash, where it can be restored for a while.
+    public static func deleteRequest(block: String, token: String) -> URLRequest? {
+        guard let name = blockName(block), name == block else { return nil }
+        return call("DELETE", path: name, token: token, body: nil)
+    }
+
+    /// The name of the line a memo became, from the answer to the request that added it: the first of `results`
+    /// (200), or of the lines a 503 says it saved after all.
+    public static func blockID(status: Int?, body: Data?) -> String? {
+        guard status == 200 || status == 503, let body, body.count <= 1_000_000,
+              let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        if status == 200 {
+            return blockName(((object["results"] as? [Any])?.first as? [String: Any])?["id"] as? String)
+        }
+        return blockName(((object["additional_data"] as? [String: Any])?["committed_child_ids"] as? [Any])?.first as? String)
+    }
+
+    public enum ChangeOutcome: Equatable, Sendable {
+        case done
+        /// The line cannot be changed and never will: it is no longer in Notion (404) or no longer a to-do line (400).
+        case gone(Int)
+        /// The key is wrong (401) or the integration may not change content (403): trying again will not help yet.
+        case refused(Int)
+        case later
+    }
+
+    /// How a rewrite or a removal ended. `status` nil: no answer came.
+    public static func changeOutcome(status: Int?) -> ChangeOutcome {
+        switch status {
+        case 200?: return .done
+        case 400?, 404?: return .gone(status ?? 0)
+        case 401?, 403?: return .refused(status ?? 0)
+        default: return .later
+        }
     }
 
     /// `status` nil: no answer came. A 503 whose body lists the lines it added (`additional_data.committed_child_ids`)

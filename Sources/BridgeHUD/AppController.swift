@@ -87,6 +87,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         carryOn.onProjectShown = { [weak self] in self?.syncProject() }
         syncProject()
         inputPanel.onSave = { [weak self] kind, text, project in self?.saveEntry(kind, text, project: project) ?? false }
+        inputPanel.onRewrite = { [weak self] target, kind, text in self?.changeEntry(target, to: (kind, text)) ?? false }
+        inputPanel.onRemove = { [weak self] target in self?.changeEntry(target, to: nil) ?? false }
         // A closing input window may hand the keyboard to the HUD panel when the HUD's button called it up.
         inputPanel.onClose = { [weak self] in self?.hud?.releaseKeyIfHeld() }
         inputPanel.prepare()
@@ -164,6 +166,32 @@ final class AppController: NSObject, NSApplicationDelegate {
             inputPanel.show(kind: kind, projects: projects, current: current)
         } else {
             inputPanel.toggle(projects: projects, current: current)
+        }
+    }
+
+    /// A row of the Log or of the memo list was pressed: the input window opens on that line, to rewrite or remove it.
+    /// When the row names nothing any more, the keyboard the click may have left with the HUD goes back.
+    private func editEntry(_ msg: [String: Any]) {
+        var target: InputPanelController.EditTarget?
+        if let id = msg["id"] as? String, !screenLocked {
+            if msg["type"] as? String == "log.edit" {
+                target = log?.record(for: id).map { .record($0.record, project: $0.project) }
+            } else if let memo, let item = memo.item(for: id) {
+                target = .memo(key: id, text: item.text, inNotion: memo.reachesNotion(item))
+            }
+        }
+        if let target { inputPanel.edit(target) } else { hud?.releaseKeyIfHeld() }
+    }
+
+    /// The line the input window was opened on is rewritten (`replacement` nil: removed). A record changes in its
+    /// project's journal file; a memo in the HUD's list, and in Notion when Notion's line can be reached.
+    private func changeEntry(_ target: InputPanelController.EditTarget, to replacement: (kind: EntryKind, text: String)?) -> Bool {
+        switch target {
+        case .record(let record, let project):
+            return log?.change(record, project: project, to: replacement) ?? false
+        case .memo(let key, _, _):
+            guard let memo else { return false }
+            return replacement.map { memo.rewrite(key: key, text: $0.text) } ?? memo.remove(key: key)
         }
     }
 
@@ -424,6 +452,8 @@ final class AppController: NSObject, NSApplicationDelegate {
                     self.carryOn?.startWork()
                 case "memo.quick":
                     self.showInput(kind: .memo)
+                case "log.edit", "memo.edit":
+                    self.editEntry(msg)
                 default:
                     if self.carryOn?.handle(msg) != true, self.captures?.handle(msg) != true,
                        self.log?.handle(msg) != true, self.debrief?.handle(msg) != true,

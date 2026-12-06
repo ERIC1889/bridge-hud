@@ -1,4 +1,4 @@
-import { esc } from '../format.js';
+import { esc, editAttrs } from '../format.js';
 import { kindIcon } from '../kinds.js';
 
 export const MEMO_ROWS = 3;
@@ -9,10 +9,12 @@ export const BUTTONS = ['작업 시작', '빠른 메모'];
 // data: { events: [{ time, title, far }], note, allow, unsent, canStart }
 // `allow` (the calendar may not be read) replaces the rows with a button; `note` is the line for an empty day.
 // Under the list: "작업 시작" can be pressed when there is a project to start (`canStart`), "빠른 메모" always;
-// `unsent` is how many quick memos are still waiting on this Mac. `memos` ([{ text, when, waiting, old }]) are the
-// last memos written, newest first: a memo still waiting shows "대기" where the others show their time.
+// `unsent` is how many quick memos (and changes to them) are still waiting on this Mac. `memos`
+// ([{ id, text, when, waiting, old }]) are the last memos written, newest first: a memo Notion does not have as it
+// reads here shows "대기" where the others show their time. A memo the app named (`id`) can be pressed: the input
+// window opens on it, to rewrite or remove it.
 function memoRows(memos) {
-  const rows = (Array.isArray(memos) ? memos : []).slice(0, MEMO_ROWS).map((m) => '<div class="ent' + (m.old ? ' old' : '') + (m.waiting ? ' wait' : '') + '">'
+  const rows = (Array.isArray(memos) ? memos : []).slice(0, MEMO_ROWS).map((m) => '<div class="ent' + (m.old ? ' old' : '') + (m.waiting ? ' wait' : '') + '"' + editAttrs('memo-edit', m.id) + '>'
     + '<span class="kind">' + kindIcon('memo') + '</span><span class="x">' + esc(m.text) + '</span>'
     + '<span class="w num">' + esc(m.waiting ? WAITING_LABEL : m.when) + '</span></div>').join('');
   return rows ? '<div class="memos">' + rows + '</div>' : '';
