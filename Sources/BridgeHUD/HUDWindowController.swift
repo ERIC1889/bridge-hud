@@ -22,7 +22,7 @@ final class HUDWindowController: NSObject {
     private(set) var panel: NSPanel
     private let webView: WKWebView
     private var placement: HUDPlacement
-    private let scale: Double
+    private var scale: Double
     private let proxy = MessageProxy()
     private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
@@ -83,6 +83,12 @@ final class HUDWindowController: NSObject {
         if panel.frame != placement.frame { panel.setFrame(placement.frame, display: true) }
         panel.orderFrontRegardless()
         if changed { sendEnv() }
+    }
+
+    func setScale(_ newScale: Double) {
+        guard newScale != scale else { return }
+        scale = newScale
+        sendEnv()
     }
 
     func send(_ patch: [String: Any]) {

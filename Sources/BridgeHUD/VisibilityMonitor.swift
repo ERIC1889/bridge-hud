@@ -48,6 +48,18 @@ final class VisibilityMonitor {
         timer = t
     }
 
+    /// Removes every observer, the timer and the signal sources; the monitor can be dropped afterwards.
+    func stop() {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        DistributedNotificationCenter.default().removeObserver(self)
+        timer?.invalidate()
+        timer = nil
+        signalSources.forEach { $0.cancel() }
+        signalSources = []
+        onChange = nil
+        onWake = nil
+    }
+
     // MARK: events
 
     @objc private func screensDidSleep() { asleep = true; reevaluate(reason: "sleep") }

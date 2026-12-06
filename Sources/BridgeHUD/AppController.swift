@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import HUDCore
 
 @MainActor
@@ -9,6 +10,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var hud: HUDWindowController?
     private var monitor: VisibilityMonitor?
     private var loggedStart = false
+    private var webWatcher: FileWatcher?
+    private var configWatcher: FileWatcher?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -20,6 +23,56 @@ final class AppController: NSObject, NSApplicationDelegate {
             self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refreshHUD()
+        applyLaunchAtLogin()
+        configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
+            self?.configFileChanged()
+        }
+    }
+
+    private func configFileChanged() {
+        let data = try? Data(contentsOf: Paths.configFile(home: home))
+        let loaded = Config.load(from: data)
+        // A broken file keeps the running settings; the menu still shows the problem only at launch.
+        if let problem = loaded.problem { Log.write("config problem: \(problem)"); return }
+        let change = ConfigChange(from: config, to: loaded.config)
+        guard !change.isEmpty else { return }
+        config = loaded.config
+        Log.write("config reload recreate=\(change.recreateWindow) scale=\(config.scale)")
+        if change.recreateWindow {
+            closeHUD()
+            refreshHUD()
+        } else if change.scaleChanged {
+            hud?.setScale(config.scale)
+        }
+        if change.launchAtLoginChanged { applyLaunchAtLogin() }
+    }
+
+    /// Registers or unregisters the login item; only an app installed under ~/Applications registers.
+    private func applyLaunchAtLogin() {
+        let service = SMAppService.mainApp
+        let installed = Bundle.main.bundleURL.path.hasPrefix(home + "/Applications/")
+        if config.launchAtLogin {
+            if installed { try? service.register() }
+        } else {
+            try? service.unregister()
+        }
+        let status: String
+        switch service.status {
+        case .enabled: status = "enabled"
+        case .requiresApproval: status = "requiresApproval"
+        case .notFound: status = "notFound"
+        default: status = "notRegistered"
+        }
+        Log.write("loginItem status=\(status)")
+    }
+
+    private func closeHUD() {
+        hud?.close()
+        hud = nil
+        monitor?.stop()
+        monitor = nil
+        webWatcher?.stop()
+        webWatcher = nil
     }
 
     @objc private func screensChanged() { refreshHUD() }
@@ -41,9 +94,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         guard let placement = planHUD(screens: screens) else {
             if hud != nil { Log.write("no built-in screen: closing HUD") }
-            hud?.close()
-            hud = nil
-            monitor = nil
+            closeHUD()
             return
         }
         monitor?.displayID = placement.screenID
@@ -52,8 +103,16 @@ final class AppController: NSObject, NSApplicationDelegate {
         } else {
             let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale)
             self.hud = hud
+            loggedStart = false // the new page runs in a new web process; log a fresh start line
+            watchWebRoot()
             connectVisibility(hud: hud, displayID: placement.screenID)
         }
+    }
+
+    /// Only a folder set by `webRoot` is watched; the bundled files never change.
+    private func watchWebRoot() {
+        guard config.webRoot != nil else { return }
+        webWatcher = FileWatcher(paths: [webRoot], latency: 0.2) { [weak self] in self?.hud?.reload() }
     }
 
     private func connectVisibility(hud: HUDWindowController, displayID: UInt32) {

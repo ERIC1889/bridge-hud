@@ -1,0 +1,22 @@
+import Foundation
+
+/// What a reloaded config file means for the running app.
+public struct ConfigChange: Equatable, Sendable {
+    public var recreateWindow: Bool
+    public var scaleChanged: Bool
+    public var launchAtLoginChanged: Bool
+
+    public init(recreateWindow: Bool, scaleChanged: Bool, launchAtLoginChanged: Bool) {
+        self.recreateWindow = recreateWindow
+        self.scaleChanged = scaleChanged
+        self.launchAtLoginChanged = launchAtLoginChanged
+    }
+
+    public init(from old: Config, to new: Config) {
+        self.init(recreateWindow: old.webRoot != new.webRoot,
+                  scaleChanged: old.scale != new.scale,
+                  launchAtLoginChanged: old.launchAtLogin != new.launchAtLogin)
+    }
+
+    public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged }
+}
