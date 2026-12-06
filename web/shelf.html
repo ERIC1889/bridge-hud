@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Bridge HUD</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="captures.css">
+<link rel="stylesheet" href="shelf.css">
+</head>
+<body>
+<!-- The menu bar list: the capture list and the menu, shown above the windows under the HUD's menu bar icon. -->
+<div class="scene shelf-scene">
+  <div class="shelf">
+    <div data-widget="captures"></div>
+    <div class="note" data-note hidden></div>
+    <div class="menu">
+      <div data-menu="reload">HUD 다시 불러오기</div>
+      <div data-menu="config">설정 폴더 열기</div>
+      <div data-menu="quit">종료</div>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/shelf.js"></script>
+</body>
+</html>

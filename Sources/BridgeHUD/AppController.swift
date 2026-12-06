@@ -29,6 +29,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let inputPanel = InputPanelController()
     private let hotKey = HotKey()
     private var memo: MemoController?
+    private var captures: CaptureController?
+    private let shelf = ShelfPanelController()
+    private let keepPanel = KeepPanelController()
+    /// The classic menu, for a right click on the icon: it works even when the page files cannot be shown.
+    private var statusMenu: NSMenu?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -64,9 +69,23 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.hud?.sendIfChanged("fixture", value)
         }
         self.fixture = fixture
+        let captures = CaptureController(home: home, keepDays: config.captureKeepDays, copyOnShoot: config.captureCopy) { [weak self] value in
+            self?.hud?.sendIfChanged("captures", value)
+            self?.shelf.send(captures: value)
+        }
+        self.captures = captures
+        captures.onKeepRequested = { [weak self] file in self?.askKeep(file) }
+        shelf.onMessage = { [weak self] msg in self?.handleShelf(msg) }
+        shelf.onOpenChange = { [weak self] open in
+            self?.updateCapturesVisible()
+            if !open { self?.hud?.releaseKeyIfHeld() }
+        }
+        shelf.send(note: loaded.problem ?? "")
+        keepPanel.onClose = { [weak self] in self?.hud?.releaseKeyIfHeld() }
         refreshHUD()
         fixture.start()
         memo.start()
+        captures.start()
         startHookListener()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
@@ -94,6 +113,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     @objc private func screenDidLock() {
         screenLocked = true
         inputPanel.close() // nothing is typed into a locked screen; the line stays for the next time
+        keepPanel.close()
+        shelf.close()
     }
     @objc private func screenDidUnlock() { screenLocked = false }
 
@@ -131,6 +152,42 @@ final class AppController: NSObject, NSApplicationDelegate {
             Log.write("journal save failed")
             return false
         }
+    }
+
+    /// "보관" was pressed on a capture: ask for a name and a project. Enter alone keeps it as it is.
+    private func askKeep(_ file: URL) {
+        guard !screenLocked else { return }
+        keepPanel.show(projects: carryOn?.projectNames ?? []) { [weak self] name, project in
+            self?.captures?.keep(file, name: name, project: project)
+        }
+    }
+
+    /// What was pressed in the menu bar list: its menu rows, a drag, or a capture action.
+    private func handleShelf(_ msg: [String: Any]) {
+        switch msg["type"] as? String {
+        case "menu.reload": reloadHUD()
+        case "menu.config": openConfigFolder()
+        case "menu.quit": quit()
+        case "capture.drag":
+            if let (file, rect) = dragRequest(msg) { shelf.beginDrag(file: file, rect: rect) }
+        default: _ = captures?.handle(msg)
+        }
+    }
+
+    /// The file and the picture's box of a `capture.drag` message, when the page named a capture it was given.
+    private func dragRequest(_ msg: [String: Any]) -> (URL, CGRect)? {
+        guard let id = msg["id"] as? String, let file = captures?.file(for: id),
+              let x = (msg["x"] as? NSNumber)?.doubleValue, let y = (msg["y"] as? NSNumber)?.doubleValue,
+              let w = (msg["w"] as? NSNumber)?.doubleValue, let h = (msg["h"] as? NSNumber)?.doubleValue,
+              [x, y, w, h].allSatisfy({ $0.isFinite }) else { return nil }
+        return (file, CGRect(x: x, y: y, width: w, height: h))
+    }
+
+    /// The capture list is read while something shows it: the HUD's Captures (visible and not folded) or the menu
+    /// bar list.
+    private func updateCapturesVisible() {
+        let onDesktop = monitor?.isVisible == true && hud?.folded.contains("captures") == false
+        captures?.setVisible(onDesktop || shelf.isOpen)
     }
 
     private func handle(_ effect: CoreEffect) {
@@ -213,8 +270,10 @@ final class AppController: NSObject, NSApplicationDelegate {
         // edit ends, saved, while the carry-on panel still has the list it was opened with (setProjects comes last).
         if change.projectsChanged || change.scaleChanged { editPanel.finishSaving() }
         if change.projectsChanged { inputPanel.close() } // it shows the list it was opened with
+        if change.projectsChanged { keepPanel.close() }
         if change.recreateWindow {
             closeHUD()
+            shelf.reset() // it may serve a different web folder now
             alertPanel?.close() // it may serve a different web folder now
             alertPanel = nil
             alertQueue = AlertQueue()
@@ -228,6 +287,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         if change.fixtureFeedChanged { fixture?.setAddress(config.fixtureFeed) }
         if change.hotkeyChanged { registerHotKey() }
         if change.notionPageChanged { memo?.setPage(config.notionPage) }
+        if change.captureChanged { captures?.setSettings(keepDays: config.captureKeepDays, copyOnShoot: config.captureCopy) }
     }
 
     /// Registers or unregisters the login item; only an app installed under ~/Applications registers.
@@ -258,6 +318,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         setScanning(false)
         carryOn?.setVisible(false)
         schedule?.setVisible(false)
+        updateCapturesVisible()
         webWatcher?.stop()
         webWatcher = nil
     }
@@ -309,12 +370,15 @@ final class AppController: NSObject, NSApplicationDelegate {
                     self.editLine(msg)
                 case "fold":
                     self.updateCarryOnVisible()
+                    self.updateCapturesVisible()
+                case "capture.drag":
+                    if let (file, rect) = self.dragRequest(msg) { self.hud?.beginDrag(file: file, rect: rect) }
                 case "work.start":
                     self.carryOn?.startWork()
                 case "memo.quick":
                     self.showInput(kind: .memo)
                 default:
-                    if self.carryOn?.handle(msg) != true { self.schedule?.handle(msg) }
+                    if self.carryOn?.handle(msg) != true, self.captures?.handle(msg) != true { self.schedule?.handle(msg) }
                 }
             }
             watchWebRoot()
@@ -360,6 +424,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.setScanning(visible)
             self?.updateCarryOnVisible()
             self?.schedule?.setVisible(visible)
+            self?.updateCapturesVisible()
             if visible { self?.fixture?.shown() }
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
@@ -372,6 +437,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self.carryOn?.pageReady()
             self.schedule?.pageReady()
             self.fixture?.pageReady()
+            self.captures?.pageReady()
             // Every new or reloaded page: after a crash it runs in a new web process, and measure-cpu.sh reads the last line.
             Log.write("start pid=\(ProcessInfo.processInfo.processIdentifier) web=\(hud.webProcessID)")
         }
@@ -379,6 +445,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         setScanning(monitor.isVisible)
         updateCarryOnVisible()
         schedule?.setVisible(monitor.isVisible)
+        updateCapturesVisible()
     }
 
     /// Git is read only while the carry-on panel can be seen: the HUD visible and the panel not folded (spec 4.9).
@@ -408,8 +475,26 @@ final class AppController: NSObject, NSApplicationDelegate {
         let quit = NSMenuItem(title: "종료", action: #selector(quit), keyEquivalent: "")
         quit.target = self
         menu.addItem(quit)
-        item.menu = menu
+        // A click brings down the menu bar list (captures and the same three rows); a right click or an ⌥ click
+        // shows this plain menu.
+        statusMenu = menu
+        item.button?.target = self
+        item.button?.action = #selector(statusItemPressed)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
+    }
+
+    @objc private func statusItemPressed() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.option) == true {
+            shelf.close()
+            statusItem?.menu = statusMenu
+            statusItem?.button?.performClick(nil) // shows the menu and returns when it is dismissed
+            statusItem?.menu = nil
+        } else {
+            guard !screenLocked else { return }
+            shelf.toggle(under: statusItem?.button, webRoot: webRoot)
+        }
     }
 
     @objc private func openConfigFolder() {

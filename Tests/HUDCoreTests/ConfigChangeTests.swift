@@ -36,6 +36,18 @@ import Foundation
         let change = ConfigChange(from: .default, to: bad.config)
         #expect(!change.hotkeyChanged && !change.notionPageChanged && change.scaleChanged)
     }
+    @Test func captureSettings() {
+        #expect(Config.default.captureCopy && Config.default.captureKeepDays == nil)
+        let set = Config.load(from: Data(#"{"captureKeepDays":14,"captureCopy":false}"#.utf8)).config
+        #expect(set.captureKeepDays == 14 && !set.captureCopy)
+        #expect(ConfigChange(from: .default, to: set).captureChanged)
+        // Seven days written out is the default; a number out of range or of the wrong type is the default too.
+        for text in [#"{"captureKeepDays":7}"#, #"{"captureKeepDays":0}"#, #"{"captureKeepDays":"soon","captureCopy":"yes"}"#] {
+            let loaded = Config.load(from: Data(text.utf8))
+            #expect(loaded.problem == nil)
+            #expect(ConfigChange(from: .default, to: loaded.config).isEmpty)
+        }
+    }
     @Test func fixtureFeedChangeIsAChangeOfTheAddressFetched() {
         let other = Config.load(from: Data(#"{"fixtureFeed":"https://example.org/team.ics"}"#.utf8)).config
         #expect(other.fixtureFeed == "https://example.org/team.ics")

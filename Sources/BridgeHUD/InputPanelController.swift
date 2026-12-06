@@ -1,8 +1,9 @@
 import AppKit
 import HUDCore
 
-/// The dark plate of the input window: the fill, a hairline border and the four corner marks of the HUD's panels.
-private final class PlateView: NSView {
+/// The dark plate of the input window (and of the keep prompt): the fill, a hairline border and the four corner
+/// marks of the HUD's panels.
+final class PlateView: NSView {
     private static let fill = NSColor(srgbRed: 5 / 255, green: 11 / 255, blue: 26 / 255, alpha: 0.95)
     private static let edge = NSColor(srgbRed: 150 / 255, green: 195 / 255, blue: 1, alpha: 0.3)
     private static let mark = NSColor(srgbRed: 0xD6 / 255, green: 0xEC / 255, blue: 1, alpha: 0.9)
@@ -106,8 +107,8 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     private static let size = NSSize(width: 640, height: 132)
     private static let pad: CGFloat = 21
     private static let top: CGFloat = 17, fieldTop: CGFloat = 55, keysTop: CGFloat = 101
-    fileprivate static let text = NSColor(srgbRed: 214 / 255, green: 236 / 255, blue: 1, alpha: 1)
-    private static let caret = NSColor(srgbRed: 0x4D / 255, green: 0xFF / 255, blue: 0xD2 / 255, alpha: 1)
+    static let text = NSColor(srgbRed: 214 / 255, green: 236 / 255, blue: 1, alpha: 1)
+    static let caret = NSColor(srgbRed: 0x4D / 255, green: 0xFF / 255, blue: 0xD2 / 255, alpha: 1)
     fileprivate static let chipOn = NSColor(srgbRed: 90 / 255, green: 162 / 255, blue: 1, alpha: 0.3)
     private static let savedNote = "저장하지 못했습니다"
 
@@ -151,7 +152,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
         let wanted = requested ?? (draft ? kind : nil) ?? lastKind ?? (projects.isEmpty ? .memo : .problem)
         kind = kinds.contains(wanted) ? wanted : .memo
         refresh(note: nil)
-        panel.setFrame(Self.frame(), display: true)
+        panel.setFrame(Self.frame(size: Self.size), display: true)
         let wasOpen = open
         open = true
         panel.makeKeyAndOrderFront(nil)
@@ -248,7 +249,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     // MARK: drawing
 
     /// Top centre of the screen the pointer is on: where the user is working.
-    private static func frame() -> NSRect {
+    static func frame(size: NSSize) -> NSRect {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
         let area = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -361,7 +362,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     }
 
     /// The HUD's type: Avenir Next Condensed with Apple SD Gothic Neo for Korean; the system font if neither is there.
-    fileprivate static func font(size: CGFloat, light: Bool) -> NSFont {
+    static func font(size: CGFloat, light: Bool) -> NSFont {
         let korean = light ? "AppleSDGothicNeo-Light" : "AppleSDGothicNeo-Regular"
         guard let latin = NSFont(name: light ? "AvenirNextCondensed-UltraLight" : "AvenirNextCondensed-Regular", size: size) else {
             return NSFont(name: korean, size: size) ?? .systemFont(ofSize: size)

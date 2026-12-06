@@ -40,6 +40,9 @@ final class HUDWindowController: NSObject {
     private(set) var folded: [String]
     private let proxy = MessageProxy()
     private var mouseUpMonitor: Any?
+    /// The last left press in the HUD panel: a file drag out of the page starts from it.
+    private var lastMouseDown: NSEvent?
+    private let drag = FileDrag()
     private var crashReloads = ReloadThrottle(interval: 10)
     private var pendingReload: Timer?
     private var sent = SentValues()
@@ -88,12 +91,23 @@ final class HUDWindowController: NSObject {
 
         super.init()
         mouseTracker = MouseTracker(panel: panel)
+        mouseTracker.onPointer = { [weak self] point in self?.pointerMoved(to: point) }
         // Only looks: the event goes on to the page unchanged. Holds the controller weakly and is removed in close().
-        mouseUpMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp, .otherMouseUp]) { [weak self] event in
+        mouseUpMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp]) { [weak self] event in
             let window = event.window
-            MainActor.assumeIsolated { self?.mouseReleased(in: window) }
+            let press = event.type == .leftMouseDown ? event : nil
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let press {
+                    if window === self.panel { self.lastMouseDown = press }
+                } else {
+                    self.mouseReleased(in: window)
+                }
+            }
             return event
         }
+        // A drag that ends leaves the keyboard with the HUD panel if the press gave it to it.
+        drag.onEnd = { [weak self] in self?.releaseKeyIfHeld() }
         proxy.target = self
         config.userContentController.add(proxy, name: "hud")
         webView.navigationDelegate = proxy
@@ -175,10 +189,13 @@ final class HUDWindowController: NSObject {
     func close() {
         pendingReload?.invalidate()
         pendingReload = nil
+        pointerTimer?.invalidate()
+        pointerTimer = nil
         webView.navigationDelegate = nil
         mouseTracker.isEnabled = false
         if let mouseUpMonitor { NSEvent.removeMonitor(mouseUpMonitor) }
         mouseUpMonitor = nil
+        lastMouseDown = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "hud")
         panel.orderOut(nil)
         panel.close()
@@ -204,9 +221,49 @@ final class HUDWindowController: NSObject {
     }
 
     /// Messages sent by a click inside the HUD that leaves nothing to type into.
-    /// `carryon.edit` and `memo.quick` are not: the edit panel or the input window takes the keyboard and gives it
-    /// back when it closes.
-    private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start"]
+    /// `carryon.edit`, `memo.quick` and `capture.keep` are not: the edit panel, the input window or the keep prompt
+    /// takes the keyboard and gives it back when it closes. `capture.drag` is not either: the drag does when it ends.
+    private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start",
+                                              "capture.shoot", "capture.folder", "capture.copy", "capture.open", "capture.trash",
+                                              "capture.release"]
+
+    private var pointerSent: CGPoint?
+    private var pointerLatest: CGPoint?
+    private var pointerTimer: Timer?
+
+    /// Tells the page where the pointer is, at most about 30 times a second: the first position at once, the
+    /// latest one when the wait is over. nil (the pointer left) goes at once.
+    private func pointerMoved(to point: CGPoint?) {
+        pointerLatest = point
+        guard let point else {
+            pointerTimer?.invalidate()
+            pointerTimer = nil
+            pointerSent = nil
+            call("window.hud && window.hud.pointer && window.hud.pointer(null)")
+            return
+        }
+        guard pointerTimer == nil else { return }
+        sendPointer(point)
+        let t = Timer(timeInterval: 0.033, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pointerTimer = nil
+                if let latest = self.pointerLatest, latest != self.pointerSent { self.pointerMoved(to: latest) }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        pointerTimer = t
+    }
+
+    private func sendPointer(_ point: CGPoint) {
+        pointerSent = point
+        call("window.hud && window.hud.pointer && window.hud.pointer(\(Int(point.x.rounded())), \(Int(point.y.rounded())))")
+    }
+
+    /// Starts dragging `file` out of the page from the picture at `rect` (the page's box, from its top left).
+    func beginDrag(file: URL, rect: CGRect) {
+        drag.begin(file: file, rect: rect, in: webView, event: lastMouseDown)
+    }
 
     /// How long after a button is released in the HUD the keyboard is handed back, whatever message the press sent.
     private static let releaseAfterMouseUp: TimeInterval = 0.25

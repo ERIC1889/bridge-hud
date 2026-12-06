@@ -51,6 +51,11 @@ public struct Config: Codable, Equatable, Sendable {
     public var hotkey: String?
     /// The Notion page quick memos go to: its address or its id (`Notion.pageID`). The integration key is never here.
     public var notionPage: String?
+    /// Days a capture stays before the automatic clean-up sends it to the Trash; nil or out of range means the
+    /// default (`CaptureRules.keepDays`).
+    public var captureKeepDays: Int?
+    /// Whether a capture taken with the HUD's button is also copied to the clipboard.
+    public var captureCopy: Bool
     /// Overall HUD size factor, kept within `scaleRange`.
     public var scale: Double
     /// Registered projects: trimmed, no empty name or path, an empty `git` dropped, names cut to `maxProjectNameLength`,
@@ -64,7 +69,9 @@ public struct Config: Codable, Equatable, Sendable {
 
     public init(webRoot: String? = nil, launchAtLogin: Bool = true, tokenRingMax: Int? = nil,
                 scale: Double = Config.defaultScale, projects: [Project] = [], fixtureFeed: String? = nil,
-                hotkey: String? = nil, notionPage: String? = nil) {
+                hotkey: String? = nil, notionPage: String? = nil, captureKeepDays: Int? = nil, captureCopy: Bool = true) {
+        self.captureKeepDays = captureKeepDays
+        self.captureCopy = captureCopy
         self.fixtureFeed = fixtureFeed
         self.hotkey = hotkey
         self.notionPage = notionPage
@@ -77,7 +84,7 @@ public struct Config: Codable, Equatable, Sendable {
 
     public static let `default` = Config()
 
-    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed, hotkey, notionPage }
+    private enum CodingKeys: String, CodingKey { case webRoot, launchAtLogin, tokenRingMax, scale, projects, fixtureFeed, hotkey, notionPage, captureKeepDays, captureCopy }
 
     private static func clampScale(_ v: Double) -> Double {
         min(scaleRange.upperBound, max(scaleRange.lowerBound, v))
@@ -111,6 +118,8 @@ public struct Config: Codable, Equatable, Sendable {
         fixtureFeed = (try? c.decodeIfPresent(String.self, forKey: .fixtureFeed)) ?? nil
         hotkey = (try? c.decodeIfPresent(String.self, forKey: .hotkey)) ?? nil
         notionPage = (try? c.decodeIfPresent(String.self, forKey: .notionPage)) ?? nil
+        captureKeepDays = (try? c.decodeIfPresent(Int.self, forKey: .captureKeepDays)) ?? nil
+        captureCopy = ((try? c.decodeIfPresent(Bool.self, forKey: .captureCopy)) ?? nil) ?? true
         scale = Config.clampScale(try c.decodeIfPresent(Double.self, forKey: .scale) ?? Config.defaultScale)
         let entries = (try? c.decodeIfPresent([LossyProject].self, forKey: .projects)) ?? nil
         projects = Config.cleanProjects((entries ?? []).compactMap(\.project))

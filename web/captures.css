@@ -1,0 +1,12 @@
+/* Real captures: the app's small pictures behave like the sample drawings, calm until the pointer is on them. */
+.th .im img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.2) brightness(.82);transition:filter .15s;
+  -webkit-user-drag:none;user-select:none;-webkit-user-select:none}
+.th:hover .im img,.th.hot .im img{filter:none}
+/* "hot" is ":hover" on the desktop HUD, whose window gets no pointer moves from WebKit (see main.js). */
+.th.hot .im svg{filter:none}
+.th.hot .im::after{opacity:0}
+.th.hot .acts{opacity:1}
+.shot.hot .br.tl{left:.35em;top:.35em}.shot.hot .br.tr{right:.35em;top:.35em}
+.shot.hot .br.bl{left:.35em;bottom:.35em}.shot.hot .br.brr{right:.35em;bottom:.35em}
+.th .acts span[data-act],.lab.sum[data-act]{cursor:pointer}
+.cap .t.none{align-self:center;margin:0 0 1.5em .5em;color:rgba(214,236,255,.62)}

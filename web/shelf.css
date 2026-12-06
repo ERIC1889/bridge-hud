@@ -1,0 +1,10 @@
+/* The menu bar list. It keeps its size whatever the HUD's scale is; the app sizes its panel to what `.shelf` measures. */
+.shelf-scene{font-size:15px}
+.shelf{position:absolute;left:1.6em;top:.5em;width:25.6em;padding:1em 1.1em .7em;border-radius:.9em;background:rgba(5,11,26,.95);
+  border:.06em solid rgba(150,195,255,.38);box-shadow:0 1em 2.2em rgba(0,0,0,.5);user-select:none;-webkit-user-select:none;cursor:default}
+.shelf .cap{flex-wrap:wrap;row-gap:.9em}
+.shelf .capcol,.shelf .shot{width:7.04em}
+.shelf .note{margin-top:.9em;font-size:.86em;color:var(--amb)}
+.shelf .menu{margin-top:.9em;padding-top:.55em;border-top:.06em solid rgba(150,195,255,.22);font-size:.92em;color:rgba(214,236,255,.85)}
+.shelf .menu div{padding:.26em .45em;margin:0 -.45em;border-radius:.3em}
+.shelf .menu div:hover{background:rgba(90,162,255,.24);color:#fff}

@@ -9,6 +9,10 @@ final class MouseTracker {
     private var localMonitor: Any?
     private var inside = false
 
+    /// Where the pointer is on the page while it is over a clickable region; nil once when it leaves. The page
+    /// cannot see this itself: its window is never key, and WebKit then ignores pointer moves.
+    var onPointer: ((CGPoint?) -> Void)?
+
     var hitMap = HitMap(rects: []) {
         didSet { if hitMap != oldValue { update(at: NSEvent.mouseLocation) } }
     }
@@ -47,6 +51,7 @@ final class MouseTracker {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
         localMonitor = nil
+        if inside { onPointer?(nil) }
         inside = false
         panel.ignoresMouseEvents = true
     }
@@ -59,6 +64,8 @@ final class MouseTracker {
         if now != inside {
             inside = now
             Log.write(now ? "hit enter" : "hit leave")
+            if !now { onPointer?(nil) }
         }
+        if now { onPointer?(web) }
     }
 }

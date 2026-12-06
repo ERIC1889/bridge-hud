@@ -1,4 +1,4 @@
-import { post, onUpdate, onBoot, onSetVisible } from './bridge.js';
+import { post, onUpdate, onBoot, onSetVisible, onPointer } from './bridge.js';
 import { layoutMetrics, DEFAULT_SCALE } from './layout.js';
 import { typedLength, MS_PER_CHAR } from './typing.js';
 import { SAMPLE } from './sample.js';
@@ -9,6 +9,7 @@ import * as carryon from './widgets/carryon.js';
 import * as fixture from './widgets/fixture.js';
 import * as core from './widgets/core.js';
 import * as captures from './widgets/captures.js';
+import { watchCaptures } from './capture-actions.js';
 import { watchRects } from './hit.js';
 import { FOLD_IDS, cleanFolds, toggleFold, rendersWhileFolded } from './fold.js';
 import { setVisible, onVisible, isVisible } from './visibility.js';
@@ -240,6 +241,21 @@ scene.addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('[data-widget="core"] [data-hit]')) post({ type: 'core.ack' });
+});
+
+// Captures: a click copies, a double click opens, the words on a picture keep or trash it, a drag takes the file.
+watchCaptures(scene, post);
+
+// The HUD's window never has the keyboard, and WebKit then takes pointer moves for scroll bars only: ":hover"
+// never applies on this page. The app says where the pointer is, and what is under it gets the class "hot",
+// which the styles treat as ":hover".
+let hot = null;
+onPointer((at) => {
+  const next = at ? document.elementFromPoint(at.x, at.y)?.closest('.th, .shot, .fold-title') ?? null : null;
+  if (next === hot) return;
+  hot?.classList.remove('hot');
+  hot = next;
+  hot?.classList.add('hot');
 });
 
 // --- start ------------------------------------------------------------

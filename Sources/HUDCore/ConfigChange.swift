@@ -13,10 +13,13 @@ public struct ConfigChange: Equatable, Sendable {
     public var hotkeyChanged: Bool
     /// The page quick memos go to changed.
     public var notionPageChanged: Bool
+    /// The clean-up period that applies, or copying on capture, changed.
+    public var captureChanged: Bool
 
     public init(recreateWindow: Bool, scaleChanged: Bool, launchAtLoginChanged: Bool, tokenRingMaxChanged: Bool = false,
                 projectsChanged: Bool = false, fixtureFeedChanged: Bool = false, hotkeyChanged: Bool = false,
-                notionPageChanged: Bool = false) {
+                notionPageChanged: Bool = false, captureChanged: Bool = false) {
+        self.captureChanged = captureChanged
         self.fixtureFeedChanged = fixtureFeedChanged
         self.hotkeyChanged = hotkeyChanged
         self.notionPageChanged = notionPageChanged
@@ -35,9 +38,11 @@ public struct ConfigChange: Equatable, Sendable {
                   projectsChanged: old.projects != new.projects,
                   fixtureFeedChanged: FixtureFeed.url(from: old.fixtureFeed) != FixtureFeed.url(from: new.fixtureFeed),
                   hotkeyChanged: HotKeySpec.from(setting: old.hotkey) != HotKeySpec.from(setting: new.hotkey),
-                  notionPageChanged: Notion.pageID(from: old.notionPage) != Notion.pageID(from: new.notionPage))
+                  notionPageChanged: Notion.pageID(from: old.notionPage) != Notion.pageID(from: new.notionPage),
+                  captureChanged: CaptureRules.keepDays(old.captureKeepDays) != CaptureRules.keepDays(new.captureKeepDays)
+                      || old.captureCopy != new.captureCopy)
     }
 
     public var isEmpty: Bool { !recreateWindow && !scaleChanged && !launchAtLoginChanged && !tokenRingMaxChanged && !projectsChanged
-        && !fixtureFeedChanged && !hotkeyChanged && !notionPageChanged }
+        && !fixtureFeedChanged && !hotkeyChanged && !notionPageChanged && !captureChanged }
 }
