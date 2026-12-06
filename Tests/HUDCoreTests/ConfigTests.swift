@@ -39,6 +39,22 @@ import Foundation
         #expect(loaded.config.scale == 0.8)
         #expect(loaded.config.projects == [Project(name: "Example / 백엔드", path: "~/dev/example")])
     }
+    @Test func gitFolderCanDifferFromTheFolderToOpen() {
+        let json = #"{"projects":[{"name":"A","path":"~/dev/a","git":"~/dev/a/server"},{"name":"B","path":"/b","git":" api "},{"name":"C","path":"/c"},{"name":"D","path":"/d","git":"  "},{"name":"E","path":"/e","git":7},{"name":"F","path":"/f","git":"/elsewhere/f"},{"name":"G","path":"/g","git":"/g"}]}"#
+        let ps = Config.load(from: Data(json.utf8)).config.projects
+        #expect(ps.map(\.name) == ["A", "B", "C", "D", "E", "F", "G"])
+        #expect(ps[0].resolvedPath(home: "/Users/u") == "/Users/u/dev/a")
+        #expect(ps[0].resolvedGitPath(home: "/Users/u") == "/Users/u/dev/a/server")
+        #expect(ps[1].resolvedGitPath(home: "/Users/u") == "/b/api")
+        #expect(ps[1].resolvedPath(home: "/Users/u") == "/b")
+        #expect(ps[2].git == nil && ps[2].resolvedGitPath(home: "/Users/u") == "/c")
+        #expect(ps[3].git == nil)
+        #expect(ps[4].git == nil && ps[4].resolvedGitPath(home: "/Users/u") == "/e")
+        #expect(ps[5].resolvedGitPath(home: "/Users/u") == "/elsewhere/f")
+        #expect(ps[6].git == nil)
+        #expect(Project(name: "a", path: "~", git: "x").resolvedGitPath(home: "/Users/u") == "/Users/u/x")
+        #expect(Config(projects: [Project(name: "a", path: "/a")]) != Config(projects: [Project(name: "a", path: "/a", git: "s")]))
+    }
     @Test func projectsOfTheWrongTypeMeanNoProjects() {
         let loaded = Config.load(from: Data(#"{"projects":"x","scale":0.8}"#.utf8))
         #expect(loaded.problem == nil)

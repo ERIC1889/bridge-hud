@@ -166,7 +166,7 @@ final class CarryOnController {
             return
         }
         reading = project
-        let path = project.resolvedPath(home: home)
+        let path = project.resolvedGitPath(home: home)
         gitQueue.async { [weak self] in
             let state = GitReader.read(repoPath: path)
             DispatchQueue.main.async {

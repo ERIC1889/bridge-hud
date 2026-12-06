@@ -2,15 +2,39 @@ import Foundation
 
 public struct Project: Codable, Equatable, Sendable {
     public var name: String
+    /// The folder that is opened (in Cursor).
     public var path: String
+    /// The folder git is read in when it is not `path`: absolute, "~/…", or relative to `path`.
+    public var git: String?
 
-    public init(name: String, path: String) {
+    public init(name: String, path: String, git: String? = nil) {
         self.name = name
         self.path = path
+        self.git = git
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, path, git }
+
+    /// A `git` of the wrong type is ignored; the entry still counts.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        path = try c.decode(String.self, forKey: .path)
+        git = (try? c.decodeIfPresent(String.self, forKey: .git)) ?? nil
     }
 
     /// "~" and "~/x" start at `home`; anything else is returned as it is.
-    public func resolvedPath(home: String) -> String {
+    public func resolvedPath(home: String) -> String { Project.expand(path, home: home) }
+
+    /// Where git is read: `git` when given (a relative one is inside `path`), else `path`.
+    public func resolvedGitPath(home: String) -> String {
+        let root = resolvedPath(home: home)
+        guard let git else { return root }
+        if git == "~" || git.hasPrefix("~/") || git.hasPrefix("/") { return Project.expand(git, home: home) }
+        return root.hasSuffix("/") ? root + git : root + "/" + git
+    }
+
+    private static func expand(_ path: String, home: String) -> String {
         if path == "~" { return home }
         if path.hasPrefix("~/") { return home + String(path.dropFirst(1)) }
         return path
@@ -23,7 +47,7 @@ public struct Config: Codable, Equatable, Sendable {
     public var tokenRingMax: Int?
     /// Overall HUD size factor, kept within `scaleRange`.
     public var scale: Double
-    /// Registered projects: trimmed, no empty name or path, names cut to `maxProjectNameLength`,
+    /// Registered projects: trimmed, no empty name or path, an empty `git` dropped, names cut to `maxProjectNameLength`,
     /// first of a name wins, at most `maxProjects`.
     public var projects: [Project]
 
@@ -62,7 +86,8 @@ public struct Config: Codable, Equatable, Sendable {
             let name = String(item.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxProjectNameLength))
             let path = item.path.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, !path.isEmpty, seen.insert(name).inserted else { continue }
-            result.append(Project(name: name, path: path))
+            let git = item.git?.trimmingCharacters(in: .whitespacesAndNewlines)
+            result.append(Project(name: name, path: path, git: (git ?? "").isEmpty || git == path ? nil : git))
             if result.count == maxProjects { break }
         }
         return result
