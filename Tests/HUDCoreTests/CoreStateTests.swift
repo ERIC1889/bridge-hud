@@ -65,6 +65,23 @@ import Foundation
                                                                    tookSeconds: nil, hostBundleID: "com.googlecode.iterm2"))])
         _ = st.apply(sig("SessionEnd", detail: "logout")); #expect(st.display().phase == .idle)
     }
+    /// tookSeconds of the alert a Stop raises; the outer nil means no alert at all.
+    func took(promptAt start: Double, stopAt end: Double) -> Int?? {
+        var st = CoreState(); _ = st.apply(sig("UserPromptSubmit", at: start))
+        guard case .alert(let r)? = st.apply(sig("Stop", at: end)).first else { return nil }
+        return .some(r.tookSeconds)
+    }
+    @Test func brokenSignalTimesNeverTrap() {
+        #expect(took(promptAt: 1000, stopAt: .infinity) == .some(nil))
+        #expect(took(promptAt: 1000, stopAt: .nan) == .some(nil))
+        #expect(took(promptAt: 1000, stopAt: 1e300) == .some(nil))
+        #expect(took(promptAt: 1000, stopAt: 400) == .some(0))       // earlier than the start
+        #expect(took(promptAt: .nan, stopAt: 1000) == .some(nil))
+        #expect(took(promptAt: 1e300, stopAt: 1000) == .some(0))
+        #expect(took(promptAt: -1e300, stopAt: 1000) == .some(nil))
+        #expect(took(promptAt: 1000, stopAt: 1000 + Double(Int32.max)) == .some(Int(Int32.max)))
+        #expect(took(promptAt: 1000, stopAt: 1001 + Double(Int32.max)) == .some(nil))
+    }
     @Test func pruneRemovesSessionsWhoseProcessDied() {
         var st = CoreState(); _ = st.apply(sig("UserPromptSubmit", "dead", pid: 10)); _ = st.apply(sig("UserPromptSubmit", "alive", pid: 11))
         _ = st.apply(sig("UserPromptSubmit", "nopid", at: 1000, pid: nil))

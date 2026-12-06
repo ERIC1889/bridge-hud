@@ -92,13 +92,21 @@ public struct CoreState: Equatable, Sendable {
 
         var effects: [CoreEffect] = []
         if let kind {
-            let took = session.since.map { Int(s.at - $0) }
+            let took = session.since.flatMap { Self.seconds(from: $0, to: s.at) }
             effects = [.alert(AlertRequest(kind: kind, sessionID: s.sessionID, project: session.project,
                                            tookSeconds: took, hostBundleID: session.hostBundleID))]
         }
         if session.phase == .finished || session.phase == .stalled { session.since = nil }
         sessions[s.sessionID] = session
         return effects
+    }
+
+    /// Whole seconds from `start` to `end`: 0 when `end` comes first, nil when the times make no sense (not finite,
+    /// or more than Int32.max seconds apart). The times come from outside the app, so this must never trap.
+    static func seconds(from start: Double, to end: Double) -> Int? {
+        let d = end - start
+        guard d.isFinite, d <= Double(Int32.max) else { return nil }
+        return Int(max(0, d))
     }
 
     /// Whether the transition table mentions this signal at all.
