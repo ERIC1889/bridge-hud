@@ -99,7 +99,7 @@ public enum CarryOnStore {
 
     public static func settingMemo(_ data: CarryOnData, project: String, text: String, at: Date) -> CarryOnData {
         let clean = cleanMemo(text)
-        if data.memos[project]?.text == clean { return data }
+        if (data.memos[project]?.text ?? "") == clean { return data } // no memo reads as the empty line
         var next = data
         next.memos[project] = Memo(text: clean, editedAt: at)
         next.current = project

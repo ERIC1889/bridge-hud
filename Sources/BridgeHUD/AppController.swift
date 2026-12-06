@@ -23,6 +23,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var scanTimer: Timer?
     private var pruneTimer: Timer?
     private var carryOn: CarryOnController?
+    private let editPanel = EditPanelController()
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -178,6 +179,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     private func closeHUD() {
+        editPanel.cancel()
         hud?.close()
         hud = nil
         monitor?.stop()
@@ -188,7 +190,10 @@ final class AppController: NSObject, NSApplicationDelegate {
         webWatcher = nil
     }
 
-    @objc private func screensChanged() { refreshHUD() }
+    @objc private func screensChanged() {
+        editPanel.cancel() // the line may have moved
+        refreshHUD()
+    }
 
     private var webRoot: URL {
         if let path = config.webRoot {
@@ -219,15 +224,33 @@ final class AppController: NSObject, NSApplicationDelegate {
             self.hud = hud
             hud.onMessage = { [weak self] msg in
                 guard let self else { return }
-                if msg["type"] as? String == "core.ack" {
+                switch msg["type"] as? String {
+                case "core.ack":
                     self.coreState.acknowledge()
                     self.pushCore()
-                } else {
+                case "carryon.edit":
+                    self.editLine(msg)
+                default:
                     self.carryOn?.handle(msg)
                 }
             }
             watchWebRoot()
             connectVisibility(hud: hud, displayID: placement.screenID)
+        }
+    }
+
+    /// Lays the edit field over the pressed line. When it ends, the line is saved (Enter, a click elsewhere) or left
+    /// as it was (Esc), and the keyboard goes back to the app the user was typing in.
+    private func editLine(_ msg: [String: Any]) {
+        guard let request = EditRequest(message: msg), let hud, let carryOn, carryOn.currentProject != nil,
+              !editPanel.isOpen else { return }
+        carryOn.setEditing(true)
+        editPanel.open(frame: request.screenFrame(panelFrame: hud.panel.frame), fontSize: CGFloat(request.fontPx),
+                       text: carryOn.currentMemoText) { [weak self] text in
+            guard let self else { return }
+            self.carryOn?.setEditing(false)
+            if let text { self.carryOn?.commitMemo(text) }
+            self.hud?.releaseKeyIfHeld() // a closing edit panel hands the keyboard back to the HUD panel if it had it
         }
     }
 

@@ -80,6 +80,10 @@ private let projects = [Project(name: "A", path: "/a"), Project(name: "B", path:
         #expect(CarryOnStore.settingMemo(one, project: "B", text: "새 할 일  ", at: t2) == one)
         #expect(CarryOnStore.settingMemo(one, project: "B", text: "", at: t2).memos["B"] == Memo(text: "", editedAt: t2))
     }
+    @Test func anEmptyTextForAProjectWithoutAMemoChangesNothing() {
+        let before = CarryOnData(current: "A")
+        #expect(CarryOnStore.settingMemo(before, project: "B", text: "  \n ", at: at(2026, 12, 6, 14, 2)) == before)
+    }
     @Test func lastLabelSaysTodayYesterdayOrTheDate() {
         let now = at(2026, 12, 6, 20, 0)
         #expect(CarryOnStore.lastLabel(nil, now: now, calendar: seoul) == "")
