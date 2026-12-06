@@ -77,7 +77,6 @@ final class LogController {
         case "log.open":
             openFile()
             return true
-
         default:
             return false
         }

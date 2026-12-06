@@ -114,12 +114,27 @@ public struct MemoQueue: Codable, Equatable, Sendable {
     }
 
     /// What Notion is still to be told about a line it has: its new words, or (`text` nil) that it is to go.
+    /// In the file a removal is written out (`"remove": true`): an entry that merely lost its words is not one.
     public struct Change: Codable, Equatable, Sendable {
         public var block: String
         public var text: String?
         public init(block: String, text: String?) {
             self.block = block
             self.text = text
+        }
+
+        private enum Keys: String, CodingKey { case block, text, remove }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            block = try c.decode(String.self, forKey: .block)
+            text = try c.decodeIfPresent(String.self, forKey: .text)
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: Keys.self)
+            try c.encode(block, forKey: .block)
+            if let text { try c.encode(text, forKey: .text) } else { try c.encode(true, forKey: .remove) }
         }
     }
 
@@ -167,12 +182,12 @@ public struct MemoQueue: Codable, Equatable, Sendable {
         var changes: [Change] = []
         for entry in root["changes"] as? [Any] ?? [] {
             guard let fields = entry as? [String: Any], let block = Notion.blockName(fields["block"] as? String) else { continue }
-            guard let raw = fields["text"] as? String else {
-                if fields["text"] == nil || fields["text"] is NSNull { changes.append(Change(block: block, text: nil)) }
-                continue
+            if let raw = fields["text"] as? String {
+                let text = EntryText.clean(raw)
+                if !text.isEmpty { changes.append(Change(block: block, text: text)) }
+            } else if fields["text"] == nil, fields["remove"] as? Bool == true {
+                changes.append(Change(block: block, text: nil))
             }
-            let text = EntryText.clean(raw)
-            if !text.isEmpty { changes.append(Change(block: block, text: text)) }
         }
         let kept = Array(items.prefix(maxItems))
         return (MemoQueue(items: kept, changes: Array(changes.prefix(maxItems))), kept.count == list.count)
@@ -277,6 +292,22 @@ public enum MemoEdit {
         return next
     }
 
+    public enum Step: Equatable, Sendable {
+        case send(MemoQueue.Item)
+        case change(MemoQueue.Change)
+        /// Memos wait and there is no page to send them to.
+        case needsPage
+        case nothing
+    }
+
+    /// What goes to Notion next: the oldest memo, and when none can go, the oldest change. A change needs no page,
+    /// only its line's name, so it does not wait for one.
+    public static func step(_ queue: MemoQueue, hasPage: Bool) -> Step {
+        if hasPage, let first = queue.items.first { return .send(first) }
+        if let change = queue.changes.first { return .change(change) }
+        return queue.items.isEmpty ? .nothing : .needsPage
+    }
+
     /// Notion took `sent` (as it read when the request left) and named its line `block` (nil: it did not say).
     /// The memo leaves the queue and its line is remembered. If it was rewritten or removed while the request was
     /// on its way, Notion has the old words: a change follows.
@@ -290,6 +321,23 @@ public enum MemoEdit {
             next.queue.changes.append(MemoQueue.Change(block: block, text: nil))
         }
         return next
+    }
+}
+
+/// The keys of the input window while a line that exists is edited. Removing cannot be undone, so the remove key
+/// (⌘⌫) only asks and Enter answers: however long the remove key is held, and however often it repeats, nothing is
+/// removed by it. Typing on or changing the kind takes the question back.
+public enum EditKeys {
+    public enum Key: Sendable { case removeLine, enter, typed, tab }
+    public enum Action: Equatable, Sendable { case none, rewrite, remove }
+
+    /// `armed`: the remove key was pressed and nothing else since.
+    public static func press(_ key: Key, armed: Bool) -> (armed: Bool, action: Action) {
+        switch key {
+        case .removeLine: return (true, .none)
+        case .enter: return (false, armed ? .remove : .rewrite)
+        case .typed, .tab: return (false, .none)
+        }
     }
 }
 
@@ -377,14 +425,19 @@ public enum Notion {
     }
 
     /// The name of the line a memo became, from the answer to the request that added it: the first of `results`
-    /// (200), or of the lines a 503 says it saved after all.
+    /// (200), or the line a 503 says it saved after all.
     public static func blockID(status: Int?, body: Data?) -> String? {
         guard status == 200 || status == 503, let body, body.count <= 1_000_000,
               let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        // Later this name is all a rewrite or a removal goes by. It is taken only when the answer lists exactly the
+        // one to-do line that was added; anything else, and the memo changes on this Mac only.
         if status == 200 {
-            return blockName(((object["results"] as? [Any])?.first as? [String: Any])?["id"] as? String)
+            guard let results = object["results"] as? [Any], results.count == 1, let line = results[0] as? [String: Any],
+                  line["type"] as? String == "to_do" else { return nil }
+            return blockName(line["id"] as? String)
         }
-        return blockName(((object["additional_data"] as? [String: Any])?["committed_child_ids"] as? [Any])?.first as? String)
+        guard let saved = (object["additional_data"] as? [String: Any])?["committed_child_ids"] as? [Any], saved.count == 1 else { return nil }
+        return blockName(saved[0] as? String)
     }
 
     public enum ChangeOutcome: Equatable, Sendable {

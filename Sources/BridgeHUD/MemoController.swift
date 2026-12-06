@@ -78,21 +78,38 @@ final class MemoController {
         return keep(next, word: "removed")
     }
 
-    /// The queue file first: what Notion is to be told must not be lost. Then this Mac's list.
+    /// The queue file first: what Notion is to be told must not be lost. Then this Mac's list. When only the list
+    /// changes (a memo Notion's line cannot be reached for), the list file is all there is: it must be written.
     private func keep(_ next: MemoEdit.State, word: String) -> Bool {
         guard next != MemoEdit.State(recent: recent, queue: queue) else { return true }
-        guard save(next.queue) else { return false }
-        queue = next.queue
-        recent = next.recent
-        saveRecent()
+        if next.queue == queue {
+            let before = recent
+            recent = next.recent
+            guard saveRecent() else {
+                recent = before
+                return false
+            }
+        } else {
+            guard save(next.queue) else { return false }
+            queue = next.queue
+            recent = next.recent
+            saveRecent()
+        }
         Log.write("memo \(word) waiting=\(queue.waitingCount)")
         onChange?()
         retryNow()
         return true
     }
 
-    private func saveRecent() {
-        do { try MemoQueue(items: recent).save(to: recentFile) } catch { Log.write("memo list save failed") }
+    @discardableResult
+    private func saveRecent() -> Bool {
+        do {
+            try MemoQueue(items: recent).save(to: recentFile)
+            return true
+        } catch {
+            Log.write("memo list save failed")
+            return false
+        }
     }
 
     /// The newest memos for the HUD, newest first.
@@ -147,35 +164,43 @@ final class MemoController {
         }
     }
 
-    /// Sends the oldest memo, and when none is left makes the oldest change; each success goes on to the next.
-    /// One request at a time.
+    /// Sends the oldest memo, and when none can go makes the oldest change (`MemoEdit.step`); each success goes on
+    /// to the next. One request at a time.
     private func flush() {
         guard !sending else { return }
         let session = self.session
-        if let first = queue.items.first {
-            guard let page = Notion.pageID(from: pageSetting) else {
-                wait(for: "nopage")
-                return
-            }
+        let page = Notion.pageID(from: pageSetting)
+        if page == nil, !queue.items.isEmpty { wait(for: "nopage") }
+        switch MemoEdit.step(queue, hasPage: page != nil) {
+        case .send(let first):
+            guard let page else { return }
             sending = true
             Task { [weak self] in
                 let delivery = await Self.deliver(first.text, page: page, session: session)
                 self?.delivered(first, delivery)
             }
-        } else if let change = queue.changes.first {
+        case .change(let change):
             sending = true
             Task { [weak self] in
                 let delivery = await Self.apply(change, session: session)
                 self?.changed(change, delivery)
             }
+        case .needsPage, .nothing:
+            break
         }
     }
 
     /// Off the main thread, like `deliver`: the line named in `change` gets its new words or goes to Notion's trash.
     nonisolated private static func apply(_ change: MemoQueue.Change, session: URLSession) async -> Delivery {
         guard let token = readKey() else { return .noKey }
-        let request = change.text.map { Notion.updateRequest(block: change.block, token: token, text: $0) }
-            ?? Notion.deleteRequest(block: change.block, token: token)
+        // A change in the queue is well formed (`MemoQueue.load`, `MemoEdit`), so no request means the key cannot
+        // be put into one.
+        let request: URLRequest?
+        if let text = change.text {
+            request = Notion.updateRequest(block: change.block, token: token, text: text)
+        } else {
+            request = Notion.deleteRequest(block: change.block, token: token)
+        }
         guard let request else { return .badKey }
         do {
             let (_, response) = try await session.data(for: request)
@@ -193,8 +218,9 @@ final class MemoController {
             wait(for: "nokey")
             retry(after: Self.refusedRetry)
         case .badKey:
-            // A change that cannot be put into a request never will be: it must not hold up the ones behind it.
-            dropChange(change, word: "dropped status=0")
+            // The key in the keychain cannot be put into a request. The change waits for a better one, as a memo does.
+            wait(for: "badkey")
+            retry(after: Self.refusedRetry)
         case .answer(let status, _, let retryAfter):
             switch Notion.changeOutcome(status: status) {
             case .done:
@@ -277,6 +303,8 @@ final class MemoController {
                 // The line's name is remembered with the memo, so it can be rewritten or removed in Notion later;
                 // a memo rewritten or removed while this request was on its way gets its change now.
                 let block = Notion.blockID(status: status, body: body)
+                // Rewritten while on its way and Notion named no line: Notion keeps the old words. Only the log knows.
+                let stale = block == nil && queue.items.contains { $0.at == item.at && $0.text != item.text }
                 let next = MemoEdit.delivered(MemoEdit.State(recent: recent, queue: queue), sent: item, block: block)
                 queue = next.queue
                 recent = next.recent
@@ -284,7 +312,7 @@ final class MemoController {
                 saveRecent()
                 attempt = 0
                 waitingFor = nil
-                Log.write("memo sent unsent=\(queue.items.count) named=\(block == nil ? 0 : 1)")
+                Log.write("memo sent unsent=\(queue.items.count) named=\(block == nil ? 0 : 1)\(stale ? " stale=1" : "")")
                 onChange?()
                 flush()
             case .refused(let code):

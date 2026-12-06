@@ -68,6 +68,32 @@ private let blockB = "fedcba9876543210fedcba9876543210"
         #expect(mode?.intValue == 0o600)
         #expect(try !Journal.change(problem, to: nil, in: dir.appendingPathComponent("journal/none.md"), calendar: seoul))
     }
+    @Test func aLineThatWouldNotComeBackWholeFromTheWindowCannotBePressed() {
+        // written by hand: longer than the window takes, or with a tab in it
+        let long = Record(kind: .problem, text: String(repeating: "가", count: EntryText.maxLength + 1), at: at(7, 12, 2))
+        let tabbed = Record(kind: .fix, text: "탭\t있는 줄", at: at(7, 12, 3))
+        let value = LogView.payload(project: "P", records: [problem, long, tabbed], hotkey: "", now: at(7, 14, 0), calendar: seoul)
+        let items = value["items"] as? [[String: Any]]
+        #expect(items?.map { $0["id"] as? String } == [nil, nil, problem.key])
+        #expect(items?.count == 3)
+    }
+    @Test func aLineShapedByHandKeepsItsShape() {
+        let shaped = "# P 기록\n\n  - 2026-12-7 12:02 [문제] 끊기면 복구가 안 됨\n"
+        // nothing changed: not a letter of the file changes
+        #expect(Journal.changing(problem, to: (.problem, " 끊기면 복구가 안 됨 "), in: shaped, calendar: seoul) == shaped)
+        // rewritten: the indent stays
+        #expect(Journal.changing(problem, to: (.fix, "고친 글"), in: shaped, calendar: seoul) == "# P 기록\n\n  - 2026-12-07 12:02 [해결] 고친 글\n")
+    }
+    @Test func aFileThatIsNotTextIsLeftAsItIs() throws {
+        let dir = scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("P.md")
+        let bytes = Data([0x2D, 0x20, 0xFF, 0x0A]) + Data("- 2026-12-07 12:02 [문제] 끊기면 복구가 안 됨\n".utf8)
+        try bytes.write(to: file)
+        #expect(try !Journal.change(problem, to: nil, in: file, calendar: seoul))
+        #expect(try Data(contentsOf: file) == bytes)
+    }
     @Test func theLogsRowsCarryTheRecordsName() {
         let records = [problem, decision]
         let value = LogView.payload(project: "P", records: records, hotkey: "", now: at(7, 14, 0), calendar: seoul)
@@ -149,6 +175,39 @@ private let blockB = "fedcba9876543210fedcba9876543210"
         #expect(gone.recent == [legacy, sent])
         #expect(gone.queue.items.isEmpty && gone.queue.changes == [Change(block: blockB, text: nil)])
     }
+    @Test func whatNotionDidNotNameOrTheListNoLongerHoldsGetsNoChange() {
+        // rewritten on its way, and Notion's answer names no line: nothing to address a change to
+        let rewritten = MemoEdit.rewrite(state, key: MemoEdit.key(unsent), text: "PR 리뷰 답하기")!
+        let unnamed = MemoEdit.delivered(rewritten, sent: unsent, block: nil)
+        #expect(unnamed.queue.items.isEmpty && unnamed.queue.changes.isEmpty)
+        #expect(unnamed.recent[2] == Item(text: "PR 리뷰 답하기", at: at(7, 10, 0)))
+        // still waiting to be sent, but fallen out of the list: sent as it is, never taken as removed
+        let fallen = MemoEdit.State(recent: [legacy], queue: MemoQueue(items: [unsent]))
+        let next = MemoEdit.delivered(fallen, sent: unsent, block: blockB)
+        #expect(next.queue.items.isEmpty && next.queue.changes.isEmpty && next.recent == [legacy])
+    }
+    @Test func memosGoFirstAndAChangeDoesNotWaitForAPage() {
+        let change = Change(block: blockA, text: "우유 두 개")
+        #expect(MemoEdit.step(MemoQueue(items: [unsent], changes: [change]), hasPage: true) == .send(unsent))
+        #expect(MemoEdit.step(MemoQueue(items: [], changes: [change]), hasPage: true) == .change(change))
+        // no page to send memos to: a change needs none, only the line's name
+        #expect(MemoEdit.step(MemoQueue(items: [unsent], changes: [change]), hasPage: false) == .change(change))
+        #expect(MemoEdit.step(MemoQueue(items: [unsent]), hasPage: false) == .needsPage)
+        #expect(MemoEdit.step(MemoQueue(), hasPage: false) == .nothing)
+    }
+    @Test func aRemovalIsWrittenOutAndNeverReadIntoAnEntry() throws {
+        let dir = scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("unsent-memos.json")
+        try MemoQueue(changes: [Change(block: blockA, text: nil)]).save(to: file)
+        #expect(String(decoding: try Data(contentsOf: file), as: UTF8.self).contains("\"remove\""))
+        #expect(MemoQueue.load(from: file).queue.changes == [Change(block: blockA, text: nil)])
+        // an entry that lost its words, or whose words are not text, is not a removal
+        let odd = #"{"items":[],"changes":[{"block":"\#(blockA)"},{"block":"\#(blockA)","text":7},{"block":"\#(blockA)","remove":"yes"},"#
+            + #"{"block":"\#(blockB)","remove":true},{"block":"\#(blockA)","text":"글","remove":true}]}"#
+        try Data(odd.utf8).write(to: file)
+        #expect(MemoQueue.load(from: file).queue.changes == [Change(block: blockB, text: nil), Change(block: blockA, text: "글")])
+    }
     @Test func theRowsSayWhichMemoAndWhetherNotionHasItAll() {
         var s = state
         s.queue.changes = [Change(block: blockA, text: "우유 두 개")]
@@ -186,6 +245,13 @@ private let blockB = "fedcba9876543210fedcba9876543210"
         #expect(Notion.blockID(status: 200, body: Data(#"{"results":[{"id":"../v1/users"}]}"#.utf8)) == nil)
         #expect(Notion.blockID(status: 200, body: nil) == nil)
         #expect(Notion.blockID(status: 404, body: ok) == nil)
+        // only the one line that was added is taken for the memo's: anything else, and the memo changes here only
+        let two = Data(#"{"results":[{"id":"01234567-89ab-cdef-0123-456789abcdef","type":"to_do"},{"id":"fedcba98-7654-3210-fedc-ba9876543210","type":"to_do"}]}"#.utf8)
+        #expect(Notion.blockID(status: 200, body: two) == nil)
+        let other = Data(#"{"results":[{"id":"01234567-89ab-cdef-0123-456789abcdef","type":"paragraph"}]}"#.utf8)
+        #expect(Notion.blockID(status: 200, body: other) == nil)
+        let savedTwo = Data(#"{"additional_data":{"committed_child_ids":["01234567-89ab-cdef-0123-456789abcdef","fedcba98-7654-3210-fedc-ba9876543210"]}}"#.utf8)
+        #expect(Notion.blockID(status: 503, body: savedTwo) == nil)
     }
     @Test func rewritingChangesTheWordsOfThatLineOnly() throws {
         let request = try #require(Notion.updateRequest(block: blockA, token: " secret_abc\n", text: " 우유 \"두 개\"\n"))
@@ -221,5 +287,25 @@ private let blockB = "fedcba9876543210fedcba9876543210"
         #expect(Notion.changeOutcome(status: 429) == .later)
         #expect(Notion.changeOutcome(status: 503) == .later)
         #expect(Notion.changeOutcome(status: nil) == .later)
+    }
+}
+
+@Suite struct EditKeysTests {
+    @Test func theRemoveKeyOnlyAsksAndEnterAnswers() {
+        var step = EditKeys.press(.removeLine, armed: false)
+        #expect(step.armed && step.action == .none)
+        // held down, the key repeats: it still removes nothing
+        for _ in 0..<20 { step = EditKeys.press(.removeLine, armed: step.armed) }
+        #expect(step.armed && step.action == .none)
+        step = EditKeys.press(.enter, armed: true)
+        #expect(!step.armed && step.action == .remove)
+    }
+    @Test func enterRewritesUnlessAskedToRemoveAndTypingOnTakesTheQuestionBack() {
+        #expect(EditKeys.press(.enter, armed: false).action == .rewrite)
+        for key in [EditKeys.Key.typed, .tab] {
+            let step = EditKeys.press(key, armed: true)
+            #expect(!step.armed && step.action == .none)
+            #expect(EditKeys.press(.enter, armed: step.armed).action == .rewrite)
+        }
     }
 }

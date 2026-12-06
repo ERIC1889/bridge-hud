@@ -122,7 +122,6 @@ body.standalone { background: #030712; }
 .ent .w{flex:none;font-size:.76em;color:rgba(214,236,255,.6)}
 .ent.old{opacity:.58}
 .ent.none{opacity:.7}
-.ent[data-act]{cursor:pointer}
 .ent[data-act]:hover .x,.ent[data-act].hot .x{text-shadow:0 0 .5em rgba(90,162,255,.95),0 0 1.4em rgba(90,162,255,.55)}
 .logfoot{display:flex;align-items:center;gap:.9em;margin-top:1em}
 /* the widget shows how the text starts: five lines, the last one fading out */

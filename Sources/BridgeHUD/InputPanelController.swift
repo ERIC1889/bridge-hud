@@ -104,8 +104,9 @@ private final class ChipView: NSView {
 /// (a click elsewhere) closes it and keeps the line for the next time.
 ///
 /// The same window rewrites a line that exists (`edit`): a record or a quick memo pressed in the HUD comes up with
-/// its words in the field. Enter keeps the change, ⌘⌫ pressed twice removes the line, Esc or a click elsewhere
-/// leaves it as it was. A line that was being written when the edit began comes back afterwards.
+/// its words in the field. Enter keeps the change; ⌘⌫ asks whether the line is to go and Enter then removes it
+/// (`EditKeys`: the remove key itself removes nothing, however long it is held); Esc or a click elsewhere leaves the
+/// line as it was. A line that was being written when the edit began comes back the next time the window opens.
 @MainActor
 final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private static let size = NSSize(width: 640, height: 132)
@@ -116,7 +117,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     fileprivate static let chipOn = NSColor(srgbRed: 90 / 255, green: 162 / 255, blue: 1, alpha: 0.3)
     private static let savedNote = "저장하지 못했습니다"
     private static let rewriteNote = "고치지 못했습니다", removeNote = "지우지 못했습니다"
-    private static let emptyNote = "지우려면 ⌘⌫를 누르세요", armedNote = "⌘⌫ 한 번 더 누르면 지워집니다"
+    private static let emptyNote = "지우려면 ⌘⌫를 누르세요", armedNote = "이 줄을 지울까요?"
     private static let localOnlyLabel = "Notion은 그대로"
 
     /// A line that exists, to be rewritten or removed: a record of a project, or a quick memo (`key` names it in the
@@ -154,7 +155,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     private var editing: EditTarget?
     /// The new line that was in the field when the edit began, with its kind and project.
     private var stash: (text: String, kind: EntryKind, project: String?)?
-    /// ⌘⌫ was pressed once: the next press removes the line.
+    /// ⌘⌫ was pressed and nothing else since: Enter now removes the line.
     private var armed = false
 
     var isOpen: Bool { open }
@@ -257,12 +258,19 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
 
     private func save() {
         guard open, let panel, let field else { return }
+        let asked = armed // read first: ending the field's editing may count as typing on
         panel.makeFirstResponder(nil)
         let text = EntryText.clean(field.stringValue)
         if let target = editing {
-            armed = false
-            // An emptied line is not a removal: that takes ⌘⌫, twice.
-            let note = text.isEmpty ? Self.emptyNote : (onRewrite?(target, kind, text) == true ? nil : Self.rewriteNote)
+            let step = EditKeys.press(.enter, armed: asked)
+            armed = step.armed
+            let note: String?
+            if step.action == .remove {
+                note = onRemove?(target) == true ? nil : Self.removeNote
+            } else {
+                // An emptied line is not a removal: that takes ⌘⌫ and Enter.
+                note = text.isEmpty ? Self.emptyNote : (onRewrite?(target, kind, text) == true ? nil : Self.rewriteNote)
+            }
             if let note {
                 NSSound.beep()
                 refresh(note: note)
@@ -286,31 +294,14 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
         }
     }
 
-    /// ⌘⌫ on a line being edited: the first press asks, the second removes the line.
-    private func remove() {
-        guard open, let panel, let field, let target = editing else { return }
-        guard armed else {
-            armed = true
-            refresh(note: Self.armedNote)
-            return
-        }
-        armed = false
-        panel.makeFirstResponder(nil)
-        if onRemove?(target) == true {
-            close(keepText: false)
-        } else {
-            NSSound.beep()
-            refresh(note: Self.removeNote)
-            focus(field, in: panel)
-        }
-    }
-
     // MARK: NSTextFieldDelegate
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        // ⌘⌫ removes the line being edited; while a new line is written it stays the field's own key.
+        // ⌘⌫ on a line being edited asks whether it is to go (Enter answers); the field's text is not touched.
+        // While a new line is written it stays the field's own key.
         if selector == #selector(NSResponder.deleteToBeginningOfLine(_:)), editing != nil {
-            remove()
+            armed = EditKeys.press(.removeLine, armed: armed).armed
+            refresh(note: Self.armedNote)
             return true
         }
         switch selector {
@@ -328,7 +319,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     /// the field shows. Not while a Korean letter is still being composed.
     func controlTextDidChange(_ notification: Notification) {
         if armed { // typing on means the line is not to be removed after all
-            armed = false
+            armed = EditKeys.press(.typed, armed: armed).armed
             refresh(note: nil)
         }
         guard let field, let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
@@ -345,7 +336,7 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
     }
 
     private func step(kind by: Int) {
-        armed = false
+        armed = EditKeys.press(.tab, armed: armed).armed
         kind = kind.moved(by: by, in: kinds)
         refresh(note: nil)
     }
@@ -393,16 +384,19 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
             projectLabel.stringValue = name + (kind != .memo && projects.count >= 2 ? " ▾" : "")
             projectLabel.frame = NSRect(x: x + 8, y: Self.top + 3, width: Self.size.width - Self.pad - x - 8, height: 18)
         }
-        keysLabel?.attributedStringValue = Self.keys(note: note, editing: editing != nil, canSwitchKind: kinds.count > 1,
+        keysLabel?.attributedStringValue = Self.keys(note: note, editing: editing != nil, armed: armed, canSwitchKind: kinds.count > 1,
                                                      canSwitchProject: kind != .memo && projects.count >= 2)
     }
 
-    private static func keys(note: String?, editing: Bool, canSwitchKind: Bool, canSwitchProject: Bool) -> NSAttributedString {
-        var parts = [("⏎", editing ? "고치기" : "저장")]
-        if canSwitchKind { parts.append(("tab", "종류 바꾸기")) }
-        if canSwitchProject { parts.append(("⌥tab", "프로젝트")) }
-        if editing { parts.append(("⌘⌫", "지우기")) }
-        parts.append(("esc", "닫기"))
+    /// While the window asks whether the line is to go, the row says only what answers: Enter removes, Esc leaves.
+    private static func keys(note: String?, editing: Bool, armed: Bool, canSwitchKind: Bool, canSwitchProject: Bool) -> NSAttributedString {
+        var parts = [("⏎", armed ? "지우기" : (editing ? "고치기" : "저장"))]
+        if !armed {
+            if canSwitchKind { parts.append(("tab", "종류 바꾸기")) }
+            if canSwitchProject { parts.append(("⌥tab", "프로젝트")) }
+            if editing { parts.append(("⌘⌫", "지우기")) }
+        }
+        parts.append(("esc", armed ? "그대로 두기" : "닫기"))
         let out = NSMutableAttributedString()
         let small = font(size: 11.5, light: false)
         for (key, what) in parts {

@@ -24,14 +24,17 @@ extension Journal {
     public static let maxBytes = 1_000_000
 
     /// `text` (a journal file's content) with the lowest line that reads as `record` rewritten as `replacement` (its
-    /// time stays), or taken out when `replacement` is nil. Every other line, and every line ending, stays as it is.
+    /// time and its indent stay), or taken out when `replacement` is nil. Every other line, and every line ending,
+    /// stays as it is; so does the line itself when the replacement says what it already says.
     /// nil: no line reads as `record`, or the replacement cannot be a record line.
     public static func changing(_ record: Record, to replacement: (kind: EntryKind, text: String)?, in text: String, calendar: Calendar) -> String? {
         var line: String?
+        var same = false
         if let replacement {
             let words = EntryText.clean(replacement.text)
             guard replacement.kind != .memo, !words.isEmpty else { return nil }
             line = self.line(kind: replacement.kind, text: words, at: record.at, calendar: calendar)
+            same = replacement.kind == record.kind && words == record.text
         }
         // The lines with their own endings ("\n", "\r\n", or none at the end of the file).
         var parts: [(body: Substring, end: Substring)] = []
@@ -45,8 +48,8 @@ extension Journal {
         guard let found = parts.lastIndex(where: { records(in: String($0.body), calendar: calendar) == [record] }) else { return nil }
         var out = ""
         for (n, part) in parts.enumerated() {
-            if n == found {
-                if let line { out += line + part.end }
+            if n == found, !same {
+                if let line { out += part.body.prefix { $0 == " " || $0 == "\t" } + line + part.end }
             } else {
                 out += part.body + part.end
             }
@@ -60,6 +63,7 @@ extension Journal {
         guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxBytes,
               let data = try? Data(contentsOf: file), let text = String(data: data, encoding: .utf8),
               let next = changing(record, to: replacement, in: text, calendar: calendar) else { return false }
+        guard next != text else { return true } // it already says so: the file is not touched
         try Data(next.utf8).write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         return true
@@ -142,9 +146,13 @@ public enum LogView {
             "hotkey": hotkey,
             "items": recent.map { entry -> [String: Any] in
                 let r = entry.element
-                return ["id": r.key, "kind": r.kind.rawValue, "label": r.kind.label, "text": r.text,
-                        "when": RecordTime.label(r.at, now: now, calendar: calendar),
-                        "old": !calendar.isDate(r.at, inSameDayAs: now)]
+                var row: [String: Any] = ["kind": r.kind.rawValue, "label": r.kind.label, "text": r.text,
+                                          "when": RecordTime.label(r.at, now: now, calendar: calendar),
+                                          "old": !calendar.isDate(r.at, inSameDayAs: now)]
+                // The name is what lets a row be pressed and rewritten in the input window. A line written by hand
+                // that the window would not give back whole (too long, a tab in it) gets none: it is edited in the file.
+                if EntryText.clean(r.text) == r.text { row["id"] = r.key }
+                return row
             },
         ]
     }
