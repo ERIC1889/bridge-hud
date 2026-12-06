@@ -83,18 +83,19 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Sends the current phase and token totals to the page (all of `core`, as the page replaces it whole).
+    /// Sends the current phase and token totals to the page (all of `core`, as the page replaces it whole),
+    /// only when they differ from what the page already has; a new or reloaded page always gets them once.
     private func pushCore() {
         let d = coreState.display()
         let fraction = ringFraction(today: tokensToday, max: config.tokenRingMax ?? tokensMax7)
-        hud?.send(["core": [
+        hud?.sendIfChanged("core", [
             "phase": d.phase.rawValue,
             "workingCount": d.workingCount,
             "since": d.since.map { $0.timeIntervalSince1970 } ?? NSNull(),
             "project": d.project ?? NSNull(),
             "tokensLabel": formatTokens(tokensToday),
             "ringFraction": fraction,
-        ] as [String: Any]])
+        ] as [String: Any])
     }
 
     /// Sessions that ended without a SessionEnd are dropped every 30 s; token reading runs only while visible.

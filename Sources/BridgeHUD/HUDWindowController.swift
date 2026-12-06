@@ -31,6 +31,7 @@ final class HUDWindowController: NSObject {
     private let proxy = MessageProxy()
     private var crashReloads = ReloadThrottle(interval: 10)
     private var pendingReload: Timer?
+    private var sent = SentValues()
     private(set) var mouseTracker: MouseTracker!
     var onMessage: (([String: Any]) -> Void)?
     var onPaint: (([CGRect]) -> Void)?
@@ -102,10 +103,20 @@ final class HUDWindowController: NSObject {
     }
 
     func send(_ patch: [String: Any]) {
-        guard JSONSerialization.isValidJSONObject(patch),
-              let data = try? JSONSerialization.data(withJSONObject: patch),
-              let json = String(data: data, encoding: .utf8) else { return }
+        guard let json = Self.json(patch) else { return }
         call("window.hud && window.hud.update(\(json))")
+    }
+
+    /// Sends `value` under `key` unless the current page already has exactly that value.
+    func sendIfChanged(_ key: String, _ value: Any) {
+        guard let json = Self.json([key: value]), sent.shouldSend(key, json: json) else { return }
+        call("window.hud && window.hud.update(\(json))")
+    }
+
+    private static func json(_ patch: [String: Any]) -> String? {
+        guard JSONSerialization.isValidJSONObject(patch),
+              let data = try? JSONSerialization.data(withJSONObject: patch, options: [.sortedKeys]) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     func call(_ js: String) {
@@ -155,6 +166,7 @@ final class HUDWindowController: NSObject {
         guard let msg = body as? [String: Any], let type = msg["type"] as? String else { return }
         if type == "ready" {
             Log.write("web ready")
+            sent.reset() // a new or reloaded page has nothing yet
             sendEnv()
             send(["folds": folded])
             onReady?()
