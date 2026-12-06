@@ -140,13 +140,15 @@ final class InputPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegat
         if open { close(keepText: true) } else { show(kind: nil, projects: projects, current: current) }
     }
 
-    /// `kind` nil: the last kind used; a record kind when there are projects, else memo.
+    /// `kind` nil: the last kind used; a record kind when there are projects, else memo. A line kept from the last
+    /// time comes back under the kind and the project it was typed for, not under those of another save since.
     func show(kind requested: EntryKind?, projects: [String], current: String?) {
         let (panel, field) = ensurePanel()
+        let draft = !field.stringValue.isEmpty
         self.projects = projects
-        project = current.flatMap { projects.contains($0) ? $0 : nil } ?? projects.first
+        project = [draft ? project : nil, current].compactMap { $0 }.first { projects.contains($0) } ?? projects.first
         kinds = projects.isEmpty ? [.memo] : EntryKind.allCases
-        let wanted = requested ?? lastKind ?? (projects.isEmpty ? .memo : .problem)
+        let wanted = requested ?? (draft ? kind : nil) ?? lastKind ?? (projects.isEmpty ? .memo : .problem)
         kind = kinds.contains(wanted) ? wanted : .memo
         refresh(note: nil)
         panel.setFrame(Self.frame(), display: true)

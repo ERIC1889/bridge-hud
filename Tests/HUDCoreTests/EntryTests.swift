@@ -75,6 +75,39 @@ private func scratch() -> URL {
         #expect(!overflow)
         #expect(MemoQueue.file(home: "/Users/u").path == "/Users/u/.config/bridge-hud/unsent-memos.json")
     }
+
+    @Test func anEntryThatCannotBeReadDoesNotHideTheOthers() throws {
+        let dir = scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("unsent-memos.json")
+        let text = #"{"items":[{"text":"첫째","at":"2026-12-07T01:00:00Z"},{"text":7,"at":"2026-12-07T01:00:01Z"},"#
+            + #"{"text":"셋째","at":"어제"},{"text":"넷째","at":"2026-12-07T01:00:03Z"}]}"#
+        try Data(text.utf8).write(to: file)
+        let loaded = MemoQueue.load(from: file)
+        #expect(loaded.queue.items.map(\.text) == ["첫째", "넷째"])
+        #expect(!loaded.readable) // the file is kept aside before it is written again
+        try Data(#"{"items":"none"}"#.utf8).write(to: file)
+        #expect(!MemoQueue.load(from: file).readable)
+    }
+
+    @Test func typedTextIsReadableByTheUserOnly() throws {
+        let dir = scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let memos = dir.appendingPathComponent("unsent-memos.json")
+        let journal = dir.appendingPathComponent("journal/P.md")
+        var queue = MemoQueue()
+        let kept = queue.add("메모", at: at(7, 10, 0))
+        #expect(kept)
+        try queue.save(to: memos)
+        try queue.save(to: memos)
+        try Journal.append("- 첫 줄", to: journal, project: "P")
+        try Journal.append("- 둘째 줄", to: journal, project: "P")
+        for url in [memos, journal] {
+            let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+            #expect(mode?.intValue == 0o600)
+        }
+    }
 }
 
 @Suite struct NotionTests {
@@ -86,6 +119,9 @@ private func scratch() -> URL {
         #expect(Notion.pageID(from: "https://www.notion.so/workspace/Quick-memo-0123456789abcdef0123456789abcdef?pvs=4") == id)
         #expect(Notion.pageID(from: "https://www.notion.so/0123456789abcdef0123456789abcdef#block") == id)
         #expect(Notion.pageID(from: "https://app.notion.com/p/0123456789abcdef0123456789abcdef?source=copy_link") == id)
+        // A page opened as a peek: the address is the parent's, the page itself is in `p=`.
+        #expect(Notion.pageID(from: "https://www.notion.so/w/Parent-ffffffffffffffffffffffffffffffff?p=0123456789abcdef0123456789abcdef&pm=s") == id)
+        #expect(Notion.pageID(from: "https://www.notion.so/w/Parent-0123456789abcdef0123456789abcdef?p=nope&pm=s") == id)
         for bad in [nil, "", "  ", "https://www.notion.so/workspace/Quick-memo", "0123456789abcdef0123456789abcde", "zz23456789abcdef0123456789abcdef"] {
             #expect(Notion.pageID(from: bad) == nil)
         }

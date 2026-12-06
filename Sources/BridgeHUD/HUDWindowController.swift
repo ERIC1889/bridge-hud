@@ -2,11 +2,20 @@ import AppKit
 import WebKit
 import HUDCore
 
-/// Borderless, non-activating panel that can still become key (WKWebView needs it).
+/// Borderless, non-activating panel that never takes the keyboard: a press on a HUD button must not move the
+/// user's typing away from the app they are in. (While it could become key, every press made it key and it then
+/// had to be taken off screen and put back to give the keyboard up: the HUD blinked on every press.)
 private final class HUDPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
     // Keep the panel exactly on the screen frame; do not slide it below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+/// The HUD's page takes a press at once. WebKit's own answer is "no" for ordinary content: a press on a window
+/// that is not key is then only used up, so a button needed two quick presses.
+private final class HUDWebView: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// Avoids the retain cycle WKUserContentController has with its message handler.
@@ -55,7 +64,7 @@ final class HUDWindowController: NSObject {
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(SchemeHandler(root: webRoot), forURLScheme: SchemeHandler.scheme)
-        let webView = WKWebView(frame: NSRect(origin: .zero, size: placement.frame.size), configuration: config)
+        let webView = HUDWebView(frame: NSRect(origin: .zero, size: placement.frame.size), configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.autoresizingMask = [.width, .height]
         self.webView = webView
@@ -213,8 +222,8 @@ final class HUDWindowController: NSObject {
         }
     }
 
-    /// A click inside the HUD makes the panel the key window, so the user's typing would no longer reach the app
-    /// they were using. Taking the panel off screen and straight back leaves no key window; the HUD stays visible.
+    /// A safety net only: the panel cannot become key (see `HUDPanel`), so this normally does nothing. If the panel
+    /// ever is the key window, taking it off screen and straight back leaves no key window.
     func releaseKeyIfHeld() {
         guard panel.isKeyWindow else { return }
         panel.orderOut(nil)

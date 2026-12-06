@@ -69,6 +69,7 @@ public enum Journal {
         try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard fm.fileExists(atPath: file.path) else {
             try Data((header(project: project) + line + "\n").utf8).write(to: file, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) // what was typed is the user's only
             return
         }
         let handle = try FileHandle(forUpdating: file)
@@ -113,13 +114,24 @@ public struct MemoQueue: Codable, Equatable, Sendable {
         return true
     }
 
-    /// A missing file is an empty queue; `readable` is false for a file that is there but cannot be understood.
+    /// A missing file is an empty queue. `readable` is false for a file that is there but cannot be understood, and
+    /// also when some of its entries cannot: those are left out, the rest are kept, and the caller keeps the file
+    /// aside before writing it again.
     public static func load(from url: URL) -> (queue: MemoQueue, readable: Bool) {
         guard let data = try? Data(contentsOf: url) else { return (MemoQueue(), !FileManager.default.fileExists(atPath: url.path)) }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let queue = try? decoder.decode(MemoQueue.self, from: data) else { return (MemoQueue(), false) }
-        return (queue, true)
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let list = root["items"] as? [Any] else {
+            return (MemoQueue(), false)
+        }
+        let stamp = ISO8601DateFormatter()
+        var items: [Item] = []
+        for entry in list {
+            guard let fields = entry as? [String: Any], let raw = fields["text"] as? String,
+                  let at = (fields["at"] as? String).flatMap({ stamp.date(from: $0) }) else { continue }
+            let text = EntryText.clean(raw)
+            if !text.isEmpty { items.append(Item(text: text, at: at)) }
+        }
+        let kept = Array(items.prefix(maxItems))
+        return (MemoQueue(items: kept), kept.count == list.count)
     }
 
     public func save(to url: URL) throws {
@@ -128,6 +140,7 @@ public struct MemoQueue: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(self).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
 
@@ -149,6 +162,13 @@ public enum Notion {
     /// The 32 hex digits of a page id, from the id itself (with or without dashes) or from the page's address.
     public static func pageID(from setting: String?) -> String? {
         guard var text = setting?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        // A page opened as a peek has its parent in the path and itself in `p=`.
+        if let query = text.split(separator: "?", maxSplits: 1).dropFirst().first {
+            for pair in query.split(whereSeparator: { $0 == "&" || $0 == "#" }) where pair.hasPrefix("p=") {
+                let hex = pair.dropFirst(2).replacingOccurrences(of: "-", with: "")
+                if hex.count == 32, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) { return hex.lowercased() }
+            }
+        }
         if let cut = text.firstIndex(where: { $0 == "?" || $0 == "#" }) { text = String(text[..<cut]) }
         let tail = text.split(separator: "/").last.map(String.init) ?? text
         let hex = tail.replacingOccurrences(of: "-", with: "").suffix(32)

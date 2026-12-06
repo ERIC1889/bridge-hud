@@ -76,9 +76,10 @@ final class MemoController {
     private func save(_ next: MemoQueue) -> Bool {
         do {
             if keepBroken {
-                let aside = file.appendingPathExtension("broken")
-                try? FileManager.default.removeItem(at: aside)
-                try FileManager.default.moveItem(at: file, to: aside)
+                if FileManager.default.fileExists(atPath: file.path) {
+                    let aside = file.appendingPathExtension("broken-\(Int(Date().timeIntervalSince1970))")
+                    try FileManager.default.moveItem(at: file, to: aside)
+                }
                 keepBroken = false
             }
             try next.save(to: file)
@@ -150,9 +151,10 @@ final class MemoController {
         case .answer(let status, let body, let retryAfter):
             switch Notion.outcome(status: status, body: body) {
             case .sent:
-                var next = queue
-                if next.items.first == item { next.items.removeFirst() }
-                if save(next) { queue = next }
+                // Out of the queue even when the file cannot be rewritten: the page has the line, and sending it
+                // again would add it again. (The file may then still hold it at the next start: one repeat at most.)
+                if queue.items.first == item { queue.items.removeFirst() }
+                _ = save(queue)
                 attempt = 0
                 waitingFor = nil
                 Log.write("memo sent unsent=\(queue.items.count)")

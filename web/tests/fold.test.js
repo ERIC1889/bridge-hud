@@ -16,8 +16,9 @@ test('toggleFold adds, removes and ignores unknown names', () => {
   assert.deepEqual(toggleFold(['today', 'captures'], 'today'), ['captures']);
   assert.deepEqual(toggleFold(['today'], 'nope'), ['today']);
 });
-test('only the core and carry on keep drawing while folded: their folded row shows live text', () => {
+test('the core, carry on and Today keep drawing while folded: their folded row shows live text or buttons', () => {
   assert.equal(rendersWhileFolded('core'), true);
   assert.equal(rendersWhileFolded('carryon'), true);
-  for (const key of ['briefing', 'dial', 'today', 'captures', 'fixture', 'nope']) assert.equal(rendersWhileFolded(key), false);
+  assert.equal(rendersWhileFolded('today'), true);
+  for (const key of ['briefing', 'dial', 'captures', 'fixture', 'nope']) assert.equal(rendersWhileFolded(key), false);
 });
