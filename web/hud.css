@@ -214,6 +214,8 @@ body.standalone { background: #030712; }
 .was-folded .boot{opacity:1;animation:none !important}
 
 .fold-title{position:relative;display:block;width:fit-content;cursor:pointer}
+/* a unit held by its title and dragged: the title lights up until it is dropped */
+.moving .fold-title{color:var(--amb)}
 [data-fold=fixture] .fold-title,[data-fold=core] .fold-title{margin-left:auto}
 .fold-title::after{content:"";position:absolute;left:100%;top:50%;width:.5em;height:.5em;margin:-.42em 0 0 .75em;
   border:solid currentColor;border-width:0 .13em .13em 0;transform:rotate(45deg);opacity:0;transition:opacity .15s,transform .15s}

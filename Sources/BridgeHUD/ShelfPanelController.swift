@@ -22,7 +22,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     private static let startSize = NSSize(width: 432, height: 260)
     private static let sizeRange: ClosedRange<CGFloat> = 120...900
 
-    /// Capture actions and menu rows (`menu.reload`, `menu.config`, `menu.quit`) pressed in the list.
+    /// Capture actions and menu rows (`menu.reload`, `menu.places`, `menu.config`, `menu.quit`) pressed in the list.
     var onMessage: (([String: Any]) -> Void)?
     /// The list came up (true) or went away (false).
     var onOpenChange: ((Bool) -> Void)?
@@ -196,7 +196,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
             // The list goes away first, so it is not in the picture.
             close()
             onMessage?(msg)
-        case "capture.keep", "capture.folder", "capture.open", "menu.reload", "menu.config", "menu.quit":
+        case "capture.keep", "capture.folder", "capture.open", "menu.reload", "menu.places", "menu.config", "menu.quit":
             close()
             onMessage?(msg)
         default:

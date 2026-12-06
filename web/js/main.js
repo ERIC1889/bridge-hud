@@ -14,6 +14,7 @@ import * as debrief from './widgets/debrief.js';
 import { watchCaptures } from './capture-actions.js';
 import { watchRects } from './hit.js';
 import { FOLD_IDS, cleanFolds, toggleFold, rendersWhileFolded } from './fold.js';
+import { cleanMoved, movedBy, clampDelta, DRAG_START_PX } from './move.js';
 import { setVisible, onVisible, isVisible } from './visibility.js';
 
 const WIDGETS = { briefing, dial, today, carryon, fixture, core, captures, log, debrief };
@@ -151,6 +152,58 @@ function renderAll() {
   typingStep();
 }
 
+// --- moving -----------------------------------------------------------
+// A unit dragged by its title stays where it is dropped: an offset from its own place, in em, so it keeps its
+// proportion when the HUD's size changes. The other units stay where they are. The app remembers the offsets.
+let moved = {};
+function placeUnit(unit, at) {
+  unit.style.transform = at ? 'translate(' + at.x + 'em,' + at.y + 'em)' : '';
+}
+function applyMoved(value) {
+  moved = cleanMoved(value);
+  for (const id of FOLD_IDS) placeUnit(scene.querySelector('[data-fold="' + id + '"]'), moved[id]);
+}
+
+let grab = null; // the title that is pressed: where the press and the unit were, and whether it is being dragged
+let dropped = false; // the click that ends a drag must not fold the unit
+function endGrab() {
+  const g = grab;
+  grab = null;
+  if (!g?.moving) return;
+  g.unit.classList.remove('moving');
+  dropped = true;
+  applyMoved({ ...moved, [g.id]: g.at });
+  post({ type: 'move', id: g.id, x: moved[g.id]?.x ?? 0, y: moved[g.id]?.y ?? 0 });
+}
+scene.addEventListener('mousedown', (e) => {
+  dropped = false;
+  grab = null;
+  const title = e.button === 0 ? e.target.closest('.fold-title') : null;
+  if (!title) return;
+  const unit = title.closest('[data-fold]');
+  const id = unit.dataset.fold;
+  const r = title.getBoundingClientRect();
+  grab = { id, unit, start: moved[id] ?? { x: 0, y: 0 }, x: e.clientX, y: e.clientY, moving: false, at: null,
+    box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } };
+  e.preventDefault(); // no text selection and no drag of the page's own while a title is held
+});
+window.addEventListener('mousemove', (e) => {
+  if (!grab) return;
+  if (!(e.buttons & 1)) { endGrab(); return; } // released where the page could not see it
+  const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
+  if (!grab.moving) {
+    if (Math.hypot(dx, dy) < DRAG_START_PX) return;
+    grab.moving = true;
+    grab.unit.classList.add('moving');
+  }
+  const { safeTop, safeBottom, safeLeft, safeRight } = state.env;
+  const d = clampDelta(dx, dy, grab.box,
+    { left: safeLeft, top: safeTop, right: window.innerWidth - safeRight, bottom: window.innerHeight - safeBottom });
+  grab.at = movedBy(grab.start, d.x, d.y, parseFloat(scene.style.fontSize));
+  placeUnit(grab.unit, grab.at);
+});
+window.addEventListener('mouseup', endGrab);
+
 // --- typing -----------------------------------------------------------
 function typingStep() {
   let pending = false;
@@ -197,6 +250,8 @@ onUpdate((patch) => {
         applyLayout();
       } else if (key === 'folds') {
         applyFolds(value, true);
+      } else if (key === 'moved') {
+        if (!grab?.moving) applyMoved(value);
       } else if (key in WIDGETS) {
         state[key] = value;
         received.add(key);
@@ -234,6 +289,10 @@ window.addEventListener('resize', applyLayout);
 // Clicking a title folds its unit; the carry-on actions, the Today buttons and the AI core ring tell the app.
 scene.addEventListener('click', (e) => {
   const title = e.target.closest('.fold-title');
+  if (title && dropped) { // the end of a drag, not a click
+    dropped = false;
+    return;
+  }
   if (title) {
     const id = title.closest('[data-fold]').dataset.fold;
     const next = toggleFold(folds, id);

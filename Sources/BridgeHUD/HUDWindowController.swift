@@ -40,6 +40,8 @@ final class HUDWindowController: NSObject {
     private let stateFile: URL
     /// Names of the folded units, as remembered in the state file.
     private(set) var folded: [String]
+    /// Where the user dragged widget groups to, as remembered in the state file.
+    private(set) var moved: [String: MoveStore.Offset]
     private let proxy = MessageProxy()
     private var mouseUpMonitor: Any?
     /// The last left press in the HUD panel: a file drag out of the page starts from it.
@@ -67,6 +69,7 @@ final class HUDWindowController: NSObject {
         self.scale = scale
         self.stateFile = stateFile
         self.folded = FoldStore.load(from: stateFile)
+        self.moved = MoveStore.load(from: stateFile)
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(SchemeHandler(root: webRoot), forURLScheme: SchemeHandler.scheme)
@@ -102,15 +105,22 @@ final class HUDWindowController: NSObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if let press {
-                    if window === self.panel { self.lastMouseDown = press }
+                    if window === self.panel {
+                        self.lastMouseDown = press
+                        self.mouseTracker.pressBegan()
+                    }
                 } else {
+                    self.mouseTracker.pressEnded()
                     self.mouseReleased(in: window)
                 }
             }
             return event
         }
         // A drag that ends leaves the keyboard with the HUD panel if the press gave it to it.
-        drag.onEnd = { [weak self] _ in self?.releaseKeyIfHeld() }
+        drag.onEnd = { [weak self] _ in
+            self?.mouseTracker.pressEnded() // a file drag takes the release for itself
+            self?.releaseKeyIfHeld()
+        }
         proxy.target = self
         config.userContentController.add(proxy, name: "hud")
         webView.navigationDelegate = proxy
@@ -212,11 +222,13 @@ final class HUDWindowController: NSObject {
             sent.reset() // a new or reloaded page has nothing yet
             sendEnv()
             send(["folds": folded])
+            send(["moved": MoveStore.payload(moved)])
             onReady?()
         }
         if type == "hit" { mouseTracker.hitMap = HitMap(rects: Self.rects(from: msg)) }
         if type == "core.ack" { Log.write("msg core.ack") }
         if type == "fold" { handleFold(msg) }
+        if type == "move" { handleMove(msg) }
         if type == "paint" { onPaint?(Self.rects(from: msg)) }
         onMessage?(msg)
         if Self.clicks.contains(type) {
@@ -227,7 +239,7 @@ final class HUDWindowController: NSObject {
     /// Messages sent by a click inside the HUD that leaves nothing to type into.
     /// `carryon.edit`, `memo.quick` and `capture.keep` are not: the edit panel, the input window or the keep prompt
     /// takes the keyboard and gives it back when it closes. `capture.drag` is not either: the drag does when it ends.
-    private static let clicks: Set<String> = ["fold", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start",
+    private static let clicks: Set<String> = ["fold", "move", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start",
                                               "capture.shoot", "capture.folder", "capture.copy", "capture.open", "capture.trash",
                                               "capture.release"]
 
@@ -294,11 +306,29 @@ final class HUDWindowController: NSObject {
 
     /// Remembers a widget being folded or unfolded. The log carries only the name and the new state.
     private func handleFold(_ msg: [String: Any]) {
-        guard let id = msg["id"] as? String, let isFolded = msg["folded"] as? Bool,
-              !id.isEmpty, id.count <= 32, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
+        guard let id = msg["id"] as? String, let isFolded = msg["folded"] as? Bool, FoldStore.isName(id) else { return }
         folded = FoldStore.updating(folded, id: id, folded: isFolded)
         Log.write("fold \(id) \(isFolded)")
         do { try FoldStore.save(folded, to: stateFile) } catch { Log.write("fold save failed") }
+    }
+
+    /// Remembers where a widget group was dropped. The log carries only the group's name.
+    private func handleMove(_ msg: [String: Any]) {
+        guard let id = msg["id"] as? String, FoldStore.isName(id),
+              let x = (msg["x"] as? NSNumber)?.doubleValue, let y = (msg["y"] as? NSNumber)?.doubleValue else { return }
+        let next = MoveStore.updating(moved, id: id, x: x, y: y)
+        guard next != moved else { return }
+        moved = next
+        Log.write("move \(id)")
+        do { try MoveStore.save(moved, to: stateFile) } catch { Log.write("move save failed") }
+    }
+
+    /// Every widget group goes back to its own place.
+    func resetMoves() {
+        Log.write("move reset count=\(moved.count)")
+        moved = [:]
+        do { try MoveStore.save(moved, to: stateFile) } catch { Log.write("move save failed") }
+        send(["moved": MoveStore.payload(moved)])
     }
 
     private static func rects(from msg: [String: Any]) -> [CGRect] {

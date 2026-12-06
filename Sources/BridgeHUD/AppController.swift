@@ -187,6 +187,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func handleShelf(_ msg: [String: Any]) {
         switch msg["type"] as? String {
         case "menu.reload": reloadHUD()
+        case "menu.places": resetMoves()
         case "menu.config": openConfigFolder()
         case "menu.quit": quit()
         case "capture.drag":
@@ -495,6 +496,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     @objc private func reloadHUD() { hud?.reload() }
+    @objc private func resetMoves() { hud?.resetMoves() }
 
     private func installStatusItem(problem: String?) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -509,6 +511,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         let reload = NSMenuItem(title: "HUD 다시 불러오기", action: #selector(reloadHUD), keyEquivalent: "")
         reload.target = self
         menu.addItem(reload)
+        let places = NSMenuItem(title: "위젯을 처음 자리로", action: #selector(resetMoves), keyEquivalent: "")
+        places.target = self
+        menu.addItem(places)
         let open = NSMenuItem(title: "설정 폴더 열기", action: #selector(openConfigFolder), keyEquivalent: "")
         open.target = self
         menu.addItem(open)

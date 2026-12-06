@@ -1,6 +1,6 @@
 import Foundation
 
-/// Remembers which widgets are folded: `{"folded": ["today", "captures"]}`.
+/// Remembers which widgets are folded: `{"folded": ["today", "captures"]}`, in the state file `MoveStore` shares.
 /// The names are not checked here; the web page keeps only the ones it knows.
 public enum FoldStore {
     static let limit = 32
@@ -25,9 +25,13 @@ public enum FoldStore {
         return next
     }
 
+    /// Writes the list under its key; what else the file holds (the moved widgets) stays.
     public static func save(_ ids: [String], to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try JSONSerialization.data(withJSONObject: ["folded": ids], options: [.sortedKeys])
-        try data.write(to: url, options: .atomic)
+        try StateFile.set("folded", to: ids, in: url)
+    }
+
+    /// What a widget group may be called in a message from the page: a short run of ASCII letters and digits.
+    public static func isName(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= limit && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 }
