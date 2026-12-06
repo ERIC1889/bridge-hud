@@ -12,6 +12,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var loggedStart = false
     private var webWatcher: FileWatcher?
     private var configWatcher: FileWatcher?
+    private var hookListener: HookListener?
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
@@ -23,9 +24,23 @@ final class AppController: NSObject, NSApplicationDelegate {
             self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refreshHUD()
+        startHookListener()
         applyLaunchAtLogin()
         configWatcher = FileWatcher(paths: [Paths.configDir(home: home)], latency: 0.2) { [weak self] in
             self?.configFileChanged()
+        }
+    }
+
+    /// Started once at launch; it belongs to the app, so it survives window re-creation.
+    private func startHookListener() {
+        let listener = HookListener(socketPath: Paths.socket(home: home).path) { signal in
+            Log.write("hook \(signal.event) session=\(signal.sessionID.prefix(8))")
+        }
+        do {
+            try listener.start()
+            hookListener = listener
+        } catch {
+            Log.write("hook listener failed to start")
         }
     }
 

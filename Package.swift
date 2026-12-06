@@ -11,6 +11,11 @@ let package = Package(
             dependencies: ["HUDCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .executableTarget(
+            name: "HookRelay",
+            dependencies: ["HUDCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(name: "HUDCoreTests", dependencies: ["HUDCore"]),
     ]
 )
