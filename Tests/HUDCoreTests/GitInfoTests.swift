@@ -112,11 +112,15 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         #expect(out?.hasSuffix("100000\n") == true)
         #expect(Date().timeIntervalSince(start) < 3)
     }
-    @Test func childIgnoringTermIsKilled() {
+    @Test func childIgnoringTermIsKilled() throws {
+        let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("gitinfo-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: pidFile) }
         let start = Date()
-        #expect(GitReader.runTool("/bin/sh", ["-c", "trap '' TERM; exec sleep 5.37"], timeout: 0.2) == nil)
+        #expect(GitReader.runTool("/bin/sh", ["-c", "echo $$ > '\(pidFile.path)'; trap '' TERM; exec sleep 5"], timeout: 0.3) == nil)
         #expect(Date().timeIntervalSince(start) < 3)
-        #expect(GitReader.runTool("/usr/bin/pgrep", ["-f", "sleep 5.37"], timeout: 2) == nil)   // status 1: nothing left
+        let pid = Int32(try String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        #expect(pid > 0)
+        #expect(kill(pid, 0) != 0)   // the process is gone
     }
     @Test func runToolLeavesNoFileHandlesOpen() throws {
         func openCount() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
