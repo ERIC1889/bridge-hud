@@ -13,6 +13,7 @@ final class TranscriptScanner {
     private var ledger = TokenLedger()
     private var positions: [String: Position] = [:]
     private var lastTotals: (today: Int, max7: Int)?
+    private var totalsLine = ThrottledLine(interval: 60)
     private var lastDropDay: Date?
     private let usageMarker = Data(#""usage""#.utf8)
 
@@ -46,9 +47,11 @@ final class TranscriptScanner {
         }
         let totals = (ledger.total(onDayContaining: now, calendar: calendar),
                       ledger.maxDailyTotal(days: 7, endingAt: now, calendar: calendar))
+        // The log gets the totals at most once a minute (at once on a new day); the page gets every change.
+        let line = "tokens today=\(totals.0) max=\(totals.1)"
+        if totalsLine.shouldWrite(line, at: now, calendar: calendar) { Log.write(line) }
         if let last = lastTotals, last == totals { return }
         lastTotals = totals
-        Log.write("tokens today=\(totals.0) max=\(totals.1)")
         let handler = onTotals
         DispatchQueue.main.async { MainActor.assumeIsolated { handler(totals.0, totals.1) } }
     }

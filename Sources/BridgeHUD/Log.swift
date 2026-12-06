@@ -18,4 +18,17 @@ enum Log {
             try? h.write(contentsOf: data)
         }
     }
+
+    /// At launch: a log larger than 2 MB keeps only its last 1 MB of whole lines.
+    static func trimAtLaunch() {
+        let url = Paths.logFile(home: NSHomeDirectory())
+        let trimmed: Bool = queue.sync {
+            guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+                  size.intValue > LogLimits.maxBytes,
+                  let data = try? Data(contentsOf: url),
+                  let kept = LogLimits.trimmed(data) else { return false }
+            return (try? kept.write(to: url, options: .atomic)) != nil
+        }
+        if trimmed { write("log trimmed") }
+    }
 }

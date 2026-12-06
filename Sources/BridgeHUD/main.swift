@@ -14,6 +14,7 @@ MainActor.assumeIsolated {
         Log.write("already running")
         exit(0)
     }
+    Log.trimAtLaunch()
 
     let controller = AppController()
     app.delegate = controller
