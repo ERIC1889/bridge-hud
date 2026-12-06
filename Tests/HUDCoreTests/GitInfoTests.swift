@@ -105,4 +105,47 @@ private func repo(branch: String = "main", commits: Int = 1) throws -> URL {
         #expect(GitReader.runTool("/usr/bin/false", [], timeout: 2) == nil)
         #expect(GitReader.runTool("/no/such/tool", [], timeout: 2) == nil)
     }
+
+    @Test func largeOutputIsReturnedWhole() {
+        let start = Date()
+        let out = GitReader.runTool("/usr/bin/seq", ["1", "100000"], timeout: 5)
+        #expect(out?.hasSuffix("100000\n") == true)
+        #expect(Date().timeIntervalSince(start) < 3)
+    }
+    @Test func childIgnoringTermIsKilled() {
+        let start = Date()
+        #expect(GitReader.runTool("/bin/sh", ["-c", "trap '' TERM; exec sleep 5.37"], timeout: 0.2) == nil)
+        #expect(Date().timeIntervalSince(start) < 3)
+        #expect(GitReader.runTool("/usr/bin/pgrep", ["-f", "sleep 5.37"], timeout: 2) == nil)   // status 1: nothing left
+    }
+    @Test func runToolLeavesNoFileHandlesOpen() throws {
+        func openCount() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let cases: [(String, [String], TimeInterval)] = [
+            ("/bin/echo", ["hello"], 2), ("/usr/bin/false", [], 2),
+            ("/no/such/tool", [], 2), ("/bin/sleep", ["5"], 0.05),
+        ]
+        for (path, args, limit) in cases {
+            _ = GitReader.runTool(path, args, timeout: limit)   // warm up
+            // Other suites run in parallel and may open a few handles; a leak adds one or two per call (20 calls: 20 or more).
+            let before = openCount()
+            for _ in 0..<20 { _ = GitReader.runTool(path, args, timeout: limit) }
+            let growth = openCount() - before
+            #expect(growth < 10, "\(path) grew the open handles by \(growth)")
+        }
+    }
+    @Test func repositoryConfiguredProgramsAreNotRun() throws {
+        let dir = try repo(); defer { try? FileManager.default.removeItem(at: dir) }
+        let marker = dir.appendingPathComponent(".git/hook-ran")
+        let script = dir.appendingPathComponent(".git/mon.sh")
+        try Data("#!/bin/sh\ntouch '\(marker.path)'\nprintf '\\0'\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        try git(dir, "config", "core.fsmonitor", script.path)
+        guard case .ok = GitReader.read(repoPath: dir.path) else { Issue.record("not ok"); return }
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+    @Test func statusThatRunsOutOfTimeIsTimedOut() throws {
+        let dir = try repo(); defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(GitReader.read(repoPath: dir.path, timeout: 0.001) == .timedOut)
+        #expect(GitReader.read(repoPath: dir.path) != .timedOut)
+    }
 }
