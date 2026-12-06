@@ -25,6 +25,20 @@ test('ping grows and fades out each cycle', () => {
   assert.ok(ping(1.7).opacity < 0.1 && ping(1.7).scale > 3);
 });
 
+import { tickMsFor, TICK_MS, SLOW_TICK_MS } from '../js/motion.js';
+test('the ticker runs at 100 ms only while a core moves fast, 200 ms otherwise', () => {
+  assert.equal(TICK_MS, 100);
+  assert.equal(SLOW_TICK_MS, 200);
+  assert.equal(tickMsFor([]), SLOW_TICK_MS);
+  assert.equal(tickMsFor([{ phase: 'idle', age: 1 }]), SLOW_TICK_MS);
+  assert.equal(tickMsFor([{ phase: 'stalled', age: 0 }]), SLOW_TICK_MS);
+  assert.equal(tickMsFor([{ phase: 'finished', age: 2 }]), SLOW_TICK_MS); // the flash is over
+  assert.equal(tickMsFor([{ phase: 'finished', age: 0.1 }]), TICK_MS);
+  assert.equal(tickMsFor([{ phase: 'working', age: 50 }]), TICK_MS);
+  assert.equal(tickMsFor([{ phase: 'attention', age: 50 }]), TICK_MS);
+  assert.equal(tickMsFor([{ phase: 'idle', age: 1 }, { phase: 'attention', age: 3 }]), TICK_MS);
+});
+
 import { corePulse } from '../js/motion.js';
 test('the core breathes when idle, blinks when it needs attention, flashes once when finished', () => {
   near(corePulse('idle', 0, 5).scale, 0.9);

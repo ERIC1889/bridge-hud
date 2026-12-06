@@ -1,7 +1,17 @@
-// The HUD's continuous motion (rings, core pulse, bars, ping), driven by one 10 fps ticker.
+// The HUD's continuous motion (rings, core pulse, bars, ping), driven by one ticker.
 // CSS keyframes on SVG parts made WebKit repaint the glowing panels on every display frame;
-// one tick every 100 ms repaints them ten times a second and stops completely while hidden.
+// the ticker repaints them at a fixed rate and stops completely while hidden. Each tick costs
+// about the same whatever moves, so it runs at 10 fps only while a core moves fast (working,
+// attention, the finished flash) and at 5 fps for the slow parts (dial rings, ping, idle breathing).
 export const TICK_MS = 100;
+export const SLOW_TICK_MS = 200;
+
+// `cores`: the unfolded cores as { phase, age } (age in seconds since the phase began).
+export function tickMsFor(cores) {
+  const fast = cores.some(({ phase, age }) => phase === 'working' || phase === 'attention'
+    || (phase === 'finished' && age < FLASH_S));
+  return fast ? TICK_MS : SLOW_TICK_MS;
+}
 
 const ease = (u) => (1 - Math.cos(2 * Math.PI * u)) / 2; // 0 -> 1 -> 0 over one cycle
 const cycle = (t, period) => ((t / period) % 1 + 1) % 1;
@@ -99,18 +109,39 @@ function frame(scene, t) {
   }
 }
 
-let timer = null;
+function wantedTickMs(scene, t) {
+  const cores = [...scene.querySelectorAll(LIVE + '[data-core]')].map((core) =>
+    ({ phase: core.dataset.phase, age: t - Number(core.dataset.phaseAt || 0) }));
+  return tickMsFor(cores);
+}
 
+let timer = null;
+let timerMs = 0;
+
+function tick(scene) {
+  const t = performance.now() / 1000;
+  frame(scene, t);
+  if (scene.querySelector(MOVING) === null) { stopMotion(); return; } // everything has settled
+  const ms = wantedTickMs(scene, t);
+  if (ms !== timerMs) run(scene, ms); // the finished flash is over
+}
+
+function run(scene, ms) {
+  clearInterval(timer);
+  timerMs = ms;
+  timer = setInterval(() => tick(scene), ms);
+}
+
+// Starts the ticker, or changes its rate when a new phase asks for another one. One timer at a time.
 export function startMotion(scene) {
-  if (timer !== null) return;
-  const tick = () => {
-    frame(scene, performance.now() / 1000);
-    if (timer !== null && scene.querySelector(MOVING) === null) stopMotion(); // everything has settled
-  };
-  tick();
-  timer = setInterval(tick, TICK_MS);
+  const t = performance.now() / 1000;
+  const ms = wantedTickMs(scene, t);
+  if (timer !== null && ms === timerMs) return;
+  if (timer === null) frame(scene, t); // draw at once; a running ticker draws on its next tick
+  run(scene, ms);
 }
 export function stopMotion() {
   clearInterval(timer);
   timer = null;
+  timerMs = 0;
 }
