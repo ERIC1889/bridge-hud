@@ -41,4 +41,9 @@ import CoreGraphics
         #expect(!isHUDCovered(hudRects: [coreText], windowRects: [window.offsetBy(dx: 1, dy: 0), window.offsetBy(dx: 0, dy: 1)]))
         #expect(isHUDCovered(hudRects: [coreText], windowRects: [window, window.offsetBy(dx: 0, dy: 1)]))
     }
+    @Test func nothingIsKnownUntilThePageHasSaidWhatItPaints() {
+        #expect(!isHUDMeasured(hudRects: []))
+        #expect(!isHUDMeasured(hudRects: [.zero]))
+        #expect(isHUDMeasured(hudRects: [coreText]))
+    }
 }

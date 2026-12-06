@@ -210,13 +210,6 @@ public enum CodexBriefing {
         return next
     }
 
-    /// A day that began with nothing to tell: Codex is not asked by itself later in it.
-    public static func skipped(_ state: State) -> State {
-        var next = state
-        next.tries = maxTries
-        return next
-    }
-
     /// `~/.config/bridge-hud/briefing.json`
     public static func file(home: String) -> URL {
         Paths.configDir(home: home).appendingPathComponent("briefing.json")
@@ -240,8 +233,9 @@ public enum CodexBriefing {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
-    /// `{text, delayMs, by, canAsk}`: Codex's line when there is one for today, the app's own otherwise. `by` is
-    /// the small word next to the title: that Codex is writing, how the last try ended, or when Codex wrote the line.
+    /// `{text, delayMs, by, canAsk, written}`: Codex's line when there is one for today (`written`), the app's own
+    /// otherwise. `by` is the small word next to the title: that Codex is writing, how the last try ended, or when
+    /// Codex wrote the line.
     public static func payload(own: String, state: State, busy: Bool, note: String, now: Date, calendar: Calendar) -> [String: Any] {
         let written = state.day == day(now, calendar: calendar) ? state.text : nil
         var by = ""
@@ -252,6 +246,6 @@ public enum CodexBriefing {
         } else if written != nil, let at = state.at {
             by = "Codex " + RecordTime.label(at, now: now, calendar: calendar)
         }
-        return ["text": written ?? own, "delayMs": Briefing.delayMs, "by": by, "canAsk": !busy]
+        return ["text": written ?? own, "delayMs": Briefing.delayMs, "by": by, "canAsk": !busy, "written": written != nil]
     }
 }

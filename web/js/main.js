@@ -86,7 +86,7 @@ function renderWidget(key) {
   markSample(el, !received.has(key));
   markTitle(unit);
   if (key === 'debrief') drawReader();
-  if (key === 'briefing') briefLine = lineStart(briefLine, state.briefing.text, performance.now());
+  if (key === 'briefing') briefLine = lineStart(briefLine, state.briefing.text, performance.now(), state.briefing.written === true);
 }
 
 // --- the reader -------------------------------------------------------
@@ -177,8 +177,8 @@ function endGrab() {
   post({ type: 'move', id: g.id, x: moved[g.id]?.x ?? 0, y: moved[g.id]?.y ?? 0 });
 }
 scene.addEventListener('mousedown', (e) => {
+  endGrab(); // a drag whose release never reached the page (the HUD was hidden meanwhile) is put down where it is
   dropped = false;
-  grab = null;
   const title = e.button === 0 ? e.target.closest('.fold-title') : null;
   if (!title) return;
   const unit = title.closest('[data-fold]');
@@ -206,8 +206,8 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseup', endGrab);
 
 // --- typing -----------------------------------------------------------
-// The briefing's line changes while the HUD is on (Codex's line replaces the app's own): a new line is typed from
-// its first letter, not shown whole because the boot was long ago.
+// The briefing's line changes while the HUD is on: a line Codex wrote is typed from its first letter, not shown
+// whole because the boot was long ago. The app's own sentence changing (a count, the greeting) appears whole.
 let briefLine = null;
 function typingStep() {
   let pending = false;
@@ -256,7 +256,10 @@ onUpdate((patch) => {
       } else if (key === 'folds') {
         applyFolds(value, true);
       } else if (key === 'moved') {
-        if (!grab?.moving) applyMoved(value);
+        // The app's word wins over a unit still in the hand: it sends places only at a page start and on a reset.
+        if (grab?.moving) grab.unit.classList.remove('moving');
+        grab = null;
+        applyMoved(value);
       } else if (key in WIDGETS) {
         state[key] = value;
         received.add(key);

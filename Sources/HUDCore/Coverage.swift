@@ -16,6 +16,12 @@ public func isHUDCovered(hudRects: [CGRect], windowRects: [CGRect]) -> Bool {
     }
 }
 
+/// Whether there is anything to compare the windows with: the page has said what it paints. Before that the HUD is
+/// taken to be visible (see `isHUDCovered`), which is a guess: good enough to draw, not to send anything out.
+public func isHUDMeasured(hudRects: [CGRect]) -> Bool {
+    hudRects.contains { !$0.isEmpty }
+}
+
 /// The parts of `r` outside `w`: up to four rectangles (above, below, left of and right of `w`).
 private func subtract(_ w: CGRect, from r: CGRect) -> [CGRect] {
     let i = r.intersection(w)

@@ -14,13 +14,20 @@ final class VisibilityMonitor {
     }
     private(set) var isVisible = true
     private(set) var isLocked = false
+    /// True once the window list was compared with what the page paints. Until then `isVisible` is assumed.
+    private(set) var measured = false
+    /// Somebody can see the HUD, and that is known, not assumed: what leaves this Mac by itself waits for this.
+    var isSeen: Bool { isVisible && measured }
     var onChange: ((Bool) -> Void)?
+    /// The first comparison was made and the HUD is visible as assumed (covered: `onChange` says so instead).
+    var onMeasured: (() -> Void)?
     var onWake: (() -> Void)?
 
     private var covered = false
     private var asleep = false
     private var forcedHidden = false
     private var forcedVisible = false
+    private var justMeasured = false
     private var timer: Timer?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -57,6 +64,7 @@ final class VisibilityMonitor {
         signalSources.forEach { $0.cancel() }
         signalSources = []
         onChange = nil
+        onMeasured = nil
         onWake = nil
     }
 
@@ -83,7 +91,12 @@ final class VisibilityMonitor {
     @discardableResult
     private func refreshCovered() -> Bool {
         guard !asleep, !isLocked, !forcedHidden, !forcedVisible else { return false }
-        covered = isHUDCovered(hudRects: hudRectsInGlobalSpace(), windowRects: otherWindowRects())
+        let rects = hudRectsInGlobalSpace()
+        covered = isHUDCovered(hudRects: rects, windowRects: otherWindowRects())
+        if !measured, isHUDMeasured(hudRects: rects) {
+            measured = true
+            justMeasured = true
+        }
         return true
     }
 
@@ -93,7 +106,12 @@ final class VisibilityMonitor {
         if asleep || isLocked || forcedHidden { now = false }
         else if forcedVisible { now = true }
         else { now = !covered }
-        guard now != isVisible else { return }
+        let first = justMeasured
+        justMeasured = false
+        guard now != isVisible else {
+            if first, now { onMeasured?() }
+            return
+        }
         isVisible = now
         Log.write("visible=\(now) reason=\(reason)")
         onChange?(now)

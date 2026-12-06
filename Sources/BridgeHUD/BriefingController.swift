@@ -22,6 +22,8 @@ final class BriefingController {
     private var running = false
     private var note = ""
     private var noteTimer: Timer?
+    /// The day for which "nothing to tell" is already in the log.
+    private var emptyDay: String?
     /// The quick memos kept on this Mac, oldest first.
     var memos: (() -> [MemoQueue.Item])?
     /// The records of the project the Log shows.
@@ -34,9 +36,8 @@ final class BriefingController {
         self.state = CodexBriefing.load(from: file)
     }
 
+    /// `on`: the HUD is known to be seen (`VisibilityMonitor.isSeen`), not merely assumed visible.
     func setVisible(_ on: Bool) { visible = on }
-
-    func pageReady() { push() }
 
     /// From the schedule, whenever it draws. `events` nil: the calendar cannot be read. `settled`: the entries are
     /// today's and nothing is being read, so they can be told to Codex.
@@ -58,19 +59,20 @@ final class BriefingController {
         return true
     }
 
-    /// A press while Codex is writing does nothing. With nothing to tell, Codex is not asked.
+    /// A press while Codex is writing does nothing. With nothing to tell, Codex is not asked; by itself it is asked
+    /// later in the day, once there is something (an entry, a memo, a record, or the calendar can be read).
     private func ask(_ cause: Cause) {
         guard !running else { return }
         let now = Date()
         state = CodexBriefing.today(state, now: now, calendar: .current)
         let material = CodexBriefing.material(events: events, memos: memos?() ?? [], records: records?() ?? [], now: now, calendar: .current)
         if material.isEmpty {
-            Log.write("briefing skip cause=\(cause.rawValue) reason=empty")
-            if cause == .alone {
-                state = CodexBriefing.skipped(state)
-                save()
-            } else {
+            if cause == .press {
+                Log.write("briefing skip cause=press reason=empty")
                 show(CodexBriefing.nothingLabel, seconds: 6)
+            } else if emptyDay != state.day { // the schedule draws every minute: one line a day
+                emptyDay = state.day
+                Log.write("briefing skip cause=alone reason=empty")
             }
             return
         }

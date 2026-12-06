@@ -65,6 +65,9 @@ final class ScheduleController {
 
     func pageReady() { push() }
 
+    /// Whether the HUD is known to be seen changed: what is drawn is told again (the briefing listens).
+    func seenChanged() { push() }
+
     /// A number shown here changed elsewhere (a line was saved, the projects changed, a quick memo was kept or sent).
     func memosChanged() { push() }
 

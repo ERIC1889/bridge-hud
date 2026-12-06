@@ -47,6 +47,9 @@ import Foundation
         let late = CodexBriefing.material(events: nil, memos: [], records: records, now: at(7, 2, 0), calendar: seoul)
         #expect(late.records.map(\.text) == ["어제 문제", "새벽 수정"])
         #expect(late.events == nil)
+        // what is dated after now (a clock set back, a file edited by hand) is not told
+        let early = CodexBriefing.material(events: nil, memos: memos, records: records, now: at(7, 8, 0), calendar: seoul)
+        #expect(early.memos.map(\.text) == ["우유 사기"] && early.records.isEmpty)
     }
     @Test func withNothingToTellThereIsNothingToAsk() {
         #expect(CodexBriefing.material(events: nil, memos: [], records: [], now: at(7, 13, 0), calendar: seoul).isEmpty)
@@ -137,8 +140,6 @@ import Foundation
         done = CodexBriefing.today(done, now: at(8, 5, 0), calendar: seoul)
         #expect(done == State(day: "2026-12-08"))
         #expect(CodexBriefing.shouldAskAlone(done, now: at(8, 5, 0)))
-        // a day with nothing to tell is not asked about again by itself
-        #expect(!CodexBriefing.shouldAskAlone(CodexBriefing.skipped(s), now: at(7, 23, 0)))
     }
     @Test func aLineWrittenWithoutTheCalendarIsWrittenOnceMoreWhenItCanBeRead() {
         let nine = at(7, 9, 0)
@@ -178,9 +179,11 @@ import Foundation
         #expect(none["by"] as? String == "")
         #expect(none["canAsk"] as? Bool == true)
         #expect(none["delayMs"] as? Int == Briefing.delayMs)
+        #expect(none["written"] as? Bool == false) // the app's own sentence: a change of it is not typed again
         let written = value(State(day: "2026-12-07", tries: 1, triedAt: at(7, 9, 12), text: "좋은 아침입니다. 14시에 워크숍이 있습니다.", at: at(7, 9, 12)))
         #expect(written["text"] as? String == "좋은 아침입니다. 14시에 워크숍이 있습니다.")
         #expect(written["by"] as? String == "Codex 09:12")
+        #expect(written["written"] as? Bool == true)
         // yesterday's line is not today's
         #expect(value(State(day: "2026-12-06", text: "어제 글", at: at(6, 9, 0)))["text"] as? String == own)
         // while Codex writes, the line that is there stays and the title says so

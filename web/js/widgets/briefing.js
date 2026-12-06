@@ -1,6 +1,6 @@
 import { esc } from '../format.js';
 
-// data: { text, delayMs, by, canAsk }. The text is typed in by main.js through [data-type]. A press on it asks the
+// data: { text, delayMs, by, canAsk, written } (`written`: the text is Codex's line, typed anew when it comes). The text is typed in by main.js through [data-type]. A press on it asks the
 // app to have Codex write the line again (`canAsk`: not while Codex is writing, and not on the sample).
 // `by` is the small word after the title: that Codex is writing, how the last try ended, or when Codex wrote it.
 export function render(el, data) {

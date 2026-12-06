@@ -34,4 +34,7 @@ test('a line that replaces another is typed from its first letter', () => {
   assert.deepEqual(first, { text: '예시', at: 0 }); // the first line is typed from the boot
   assert.equal(lineStart(first, '예시', 2000), first);
   assert.deepEqual(lineStart(first, '좋은 오후입니다.', 2000), { text: '좋은 오후입니다.', at: 2000 });
+  // the app's own sentence changing (a count, the greeting) appears whole, as it did before Codex wrote lines
+  assert.deepEqual(lineStart(first, '좋은 오후입니다.', 2000, false), { text: '좋은 오후입니다.', at: 0 });
+  assert.deepEqual(lineStart({ text: 'Codex의 글', at: 2000 }, '앱의 글', 9000, false), { text: '앱의 글', at: 2000 });
 });

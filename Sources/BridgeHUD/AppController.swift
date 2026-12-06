@@ -472,10 +472,17 @@ final class AppController: NSObject, NSApplicationDelegate {
             hud.mouseTracker.isEnabled = visible
             self?.setScanning(visible)
             self?.updateCarryOnVisible()
-            self?.briefing?.setVisible(visible) // before the schedule: it may draw at once, and Codex is asked then
+            // Before the schedule: it may draw at once, and Codex is asked then. Only a HUD known to be seen counts.
+            self?.briefing?.setVisible(self?.monitor?.isSeen == true)
             self?.schedule?.setVisible(visible)
             self?.updateCapturesVisible()
             if visible { self?.fixture?.shown() }
+        }
+        // The page has said what it paints and no window covers it: from now on the HUD is known to be seen. The
+        // schedule draws again so that the briefing hears today's entries with that.
+        monitor.onMeasured = { [weak self] in
+            self?.briefing?.setVisible(self?.monitor?.isSeen == true)
+            self?.schedule?.seenChanged()
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
         hud.onPaint = { [weak monitor] rects in monitor?.paintRects = rects }
@@ -496,7 +503,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         monitor.start()
         setScanning(monitor.isVisible)
         updateCarryOnVisible()
-        briefing?.setVisible(monitor.isVisible)
+        briefing?.setVisible(monitor.isSeen) // not yet: a new monitor only assumes the HUD is visible
         schedule?.setVisible(monitor.isVisible)
         updateCapturesVisible()
     }

@@ -8,7 +8,8 @@ export function typedLength(elapsedMs, { delayMs, length }) {
 
 // When a widget's latest line began to be typed: `prev` is what this returned last time (null the first time).
 // The first line is typed from the boot (at 0); a line that replaces another is typed from its first letter, now.
-export function lineStart(prev, text, now) {
+// `typed` false: the new line is not typed anew, it stands in for the one before (the app's own sentence changing).
+export function lineStart(prev, text, now, typed = true) {
   if (prev && prev.text === text) return prev;
-  return { text, at: prev ? now : 0 };
+  return { text, at: prev ? (typed ? now : prev.at) : 0 };
 }

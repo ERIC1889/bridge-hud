@@ -58,6 +58,7 @@ enum CodexRun {
             }
             let used = Debrief.toolUse(events: (try? Data(contentsOf: events)).map { String(decoding: $0, as: UTF8.self) } ?? "")
             guard used.tools == 0 else { return .failed("tool tools=\(used.tools)") }
+            guard used.wroteOnly else { return .failed("noevents") }
             guard let size = (try? answer.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Debrief.maxAnswerBytes * 4,
                   let data = try? Data(contentsOf: answer),
                   let text = clean(String(decoding: data, as: UTF8.self)) else { return .failed("empty") }

@@ -1,6 +1,6 @@
 /* --top: where the layout starts; --right-top: where the right column starts (under the desktop's icons). */
 :root { --top: 0px; --right-top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
-html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
 body.standalone { background: #030712; }
 
 /* the glow's radius, fixed in the scene's em: children with their own font size glow the same */

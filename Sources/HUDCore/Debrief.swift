@@ -233,6 +233,9 @@ public enum Debrief {
             self.items = items
             self.tools = tools
         }
+        /// Codex wrote and did nothing else. A run that lists nothing at all is not one: its answer is an item too,
+        /// so an empty list means the events could not be read and what Codex did cannot be told.
+        public var wroteOnly: Bool { items > 0 && tools == 0 }
     }
 
     /// The kinds of item that are writing and thinking. Anything else (a command, a web search, a file change, a

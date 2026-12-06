@@ -247,6 +247,9 @@ private func scratch() -> URL {
         // A kind this build does not know counts as a tool: only writing and thinking are let through.
         #expect(Debrief.toolUse(events: busy) == Debrief.ToolUse(items: 6, tools: 3))
         #expect(Debrief.toolUse(events: "") == Debrief.ToolUse(items: 0, tools: 0))
+        #expect(Debrief.ToolUse(items: 3, tools: 0).wroteOnly)
+        #expect(!Debrief.ToolUse(items: 6, tools: 3).wroteOnly)
+        #expect(!Debrief.ToolUse(items: 0, tools: 0).wroteOnly) // nothing listed: what Codex did cannot be told
     }
 
     @Test func aTableIsReadRowByRow() {

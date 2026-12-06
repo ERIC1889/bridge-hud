@@ -102,6 +102,7 @@ final class HUDWindowController: NSObject {
         mouseUpMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp]) { [weak self] event in
             let window = event.window
             let press = event.type == .leftMouseDown ? event : nil
+            let left = event.type == .leftMouseUp
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if let press {
@@ -110,7 +111,7 @@ final class HUDWindowController: NSObject {
                         self.mouseTracker.pressBegan()
                     }
                 } else {
-                    self.mouseTracker.pressEnded()
+                    if left { self.mouseTracker.pressEnded() } // another button let go does not end a left press
                     self.mouseReleased(in: window)
                 }
             }
