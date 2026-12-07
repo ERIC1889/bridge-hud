@@ -52,7 +52,7 @@
 - **단축키 입력창**: 어느 앱에서든 ⌃⌥L을 누르면 화면 위쪽에 입력창이 떠서 메모나 기록 한 줄을 적습니다.
 - **메뉴 막대 목록**: HUD가 창에 가려져 있어도 메뉴 막대 아이콘에서 캡처 목록과 기록 칸을 꺼냅니다.
 - **접기와 옮기기**: 위젯 제목을 누르면 접히고, 누른 채 끌면 자리를 옮깁니다.
-- **테마와 위젯**: 테마 14가지 중에서 고르고, 위젯마다 켜고 끄고, 크기를 60~150 %로 바꿉니다.
+- **테마와 위젯**: 테마 14가지([테마 모음](#테마-모음)) 중에서 고르고, 위젯마다 켜고 끄고, 크기를 60~150 %로 바꿉니다.
 
 ## 필요한 것
 
@@ -425,6 +425,20 @@ Today와 Captures를 접은 모습입니다. 제목 옆에 `›`가 붙고, Toda
 - 바탕화면 위의 투명한 창은 뒤를 흐리게 할 수 없어서, Glass와 Edge Rail의 판은 반투명하게만 보입니다.
 - Stamford Night와 Arsenal Matchday의 엠블럼 그림은 저장소에 없습니다. `web/img/chelsea.svg`, `web/img/arsenal.svg`에
   직접 넣으면 보이고, 없으면 그 자리가 비어 있습니다.
+
+#### 테마 모음
+
+예시 데이터로 그린 그림입니다. 엠블럼 그림이 들어가는 자리(Stamford Night의 브리핑 왼쪽 등)는 비어 있습니다.
+
+| | |
+|---|---|
+| <img src="assets/themes/bridge-original.jpg" alt="Bridge Original 테마"><br><b>Bridge Original</b><br>처음의 HUD. 월페이퍼 위에 푸른 빛의 선, 민트 신호, 원형 계기판. | <img src="assets/themes/island-dusk.jpg" alt="Ísland Dusk 테마"><br><b>Ísland Dusk</b><br>현무암 능선과 극광. 브리핑이 오로라 아래 서고, 등고선과 기울인 세리프로 읽습니다. |
+| <img src="assets/themes/arsenal-matchday.jpg" alt="Arsenal Matchday 테마"><br><b>Arsenal Matchday</b><br>매치데이 프로그램. 붉은 표지의 대진, 남색 판, 기울인 대문자. | <img src="assets/themes/glass.jpg" alt="Glass 테마"><br><b>Glass</b><br>월페이퍼가 비치는 반투명 패널. 시스템 글꼴과 둥근 버튼. |
+| <img src="assets/themes/minimal.jpg" alt="Minimal 테마"><br><b>Minimal</b><br>판 없이 가는 선 하나와 여백. 가벼운 글씨, 버튼 대신 밑줄. | <img src="assets/themes/daybook.jpg" alt="Daybook 테마"><br><b>Daybook</b><br>줄 그어진 수첩 한 장. 날짜는 낱장 달력으로, 일정은 시간순 줄 위에. |
+| <img src="assets/themes/clarity.jpg" alt="Clarity 테마"><br><b>Clarity</b><br>검은 판과 또렷한 테두리, 크고 굵은 글씨. 멀리서도 읽힙니다. | <img src="assets/themes/soft-tile.jpg" alt="Soft Tile 테마"><br><b>Soft Tile</b><br>위젯마다 다른 파스텔 타일. 짙은 글씨와 둥근 모서리. |
+| <img src="assets/themes/edge-rail.jpg" alt="Edge Rail 테마"><br><b>Edge Rail</b><br>화면 가장자리의 레일에서 위젯을 켜고 끕니다. 판 왼쪽에 강조색 띠. | <img src="assets/themes/flip-clock.jpg" alt="Flip Clock 테마"><br><b>Flip Clock</b><br>넘어가는 숫자판으로 시각과 토큰을, 필름으로 캡처를 봅니다. |
+| <img src="assets/themes/editorial.jpg" alt="Editorial 테마"><br><b>Editorial</b><br>인쇄된 지면처럼. 브리핑이 머리기사가 되고, 가는 선과 세리프로 읽습니다. | <img src="assets/themes/stamford-night.jpg" alt="Stamford Night 테마"><br><b>Stamford Night</b><br>첼시 매치 센터. 다음 경기가 포스터가 되고, 로열 블루 판에 굵은 고딕. |
+| <img src="assets/themes/graphite.jpg" alt="Graphite 테마"><br><b>Graphite</b><br>차분한 흑연색 판. 하던 작업에 띠를 두르고, 값은 고정폭으로. | <img src="assets/themes/jarvis-amber.jpg" alt="Jarvis Amber 테마"><br><b>Jarvis Amber</b><br>호박색으로 켠 계기판. 모서리를 깎은 틀 안에서 코어가 돕니다. |
 
 ### Briefing
 
