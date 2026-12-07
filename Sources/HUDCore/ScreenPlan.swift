@@ -34,9 +34,26 @@ public struct HUDPlacement: Equatable, Sendable {
     }
 }
 
-/// The HUD lives on the built-in display only; without one there is no HUD.
-public func planHUD(screens: [ScreenInfo]) -> HUDPlacement? {
-    guard let s = screens.first(where: { $0.isBuiltin }) else { return nil }
+/// The Mac's own screen, or a monitor connected to it.
+public enum DisplayKind: String, Sendable, CaseIterable {
+    case builtin, external
+}
+
+/// What can be moved to another screen: the widgets (the HUD).
+public enum DisplayPart: String, Sendable, CaseIterable {
+    case widgets
+}
+
+/// The screen of that kind (the first monitor when there are several); nil when there is none.
+public func pickScreen(_ screens: [ScreenInfo], kind: DisplayKind) -> ScreenInfo? {
+    screens.first { $0.isBuiltin == (kind == .builtin) }
+}
+
+/// The HUD is on one screen: the kind it was told (`prefer`), else the Mac's own screen, else a monitor (the lid
+/// is closed). Nil when there is no screen.
+public func planHUD(screens: [ScreenInfo], prefer: DisplayKind? = nil) -> HUDPlacement? {
+    let first: DisplayKind = prefer ?? .builtin
+    guard let s = pickScreen(screens, kind: first) ?? pickScreen(screens, kind: first == .builtin ? .external : .builtin) else { return nil }
     return HUDPlacement(
         screenID: s.id,
         frame: s.frame,

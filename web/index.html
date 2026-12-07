@@ -5,6 +5,7 @@
 <title>Bridge HUD</title>
 <link rel="stylesheet" href="hud.css">
 <link rel="stylesheet" href="captures.css">
+<link rel="stylesheet" href="themes.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -29,45 +30,49 @@
   </defs>
 </svg>
 
-<div class="scene live">
-  <!-- Two columns flow top to bottom from --top, one on each side of the screen; the middle stays free (the reader
-       opens there). A unit's height is measured from its visible content (main.js), margins are the gaps.
+<div class="scene live desk">
+  <!-- Two columns flow top to bottom, one at each side of the screen; the middle stays free (the reader opens
+       there). A unit is as tall as what it shows and has the plate its theme gives it (themes.css).
        Left: the day and the work in hand. Right: the next match, the AI core and the project's records. -->
   <div class="col">
-    <div class="unit" data-fold="briefing" style="margin-top:1.7em">
-      <div class="hud brief layered boot" data-widget="briefing" style="left:4em;top:0;--d:.1"></div>
+    <div class="unit" data-fold="briefing">
+      <div class="hud brief layered boot" data-widget="briefing" style="--d:.1"></div>
     </div>
-    <div class="unit" data-fold="today" style="margin-top:1.9em">
-      <div class="hud layered boot" data-widget="dial" style="left:4em;top:0;width:17em;height:17em;--d:.35"></div>
-      <div class="hud boot" data-widget="today" style="left:24.6em;top:1.6em;--d:.7"></div>
+    <div class="unit" data-fold="today">
+      <div class="hud layered boot" data-widget="dial" style="--d:.35"></div>
+      <div class="hud boot" data-widget="today" style="--d:.7"></div>
     </div>
-    <div class="unit" data-fold="carryon" style="margin-top:4.6em">
-      <div class="hud panel layered boot" data-widget="carryon" style="left:4em;top:0;width:37em;--d:1.05"></div>
+    <div class="unit" data-fold="carryon">
+      <div class="hud panel layered boot" data-widget="carryon" style="--d:1.05"></div>
     </div>
-    <div class="unit" data-fold="captures" style="margin-top:2.6em">
-      <div class="hud boot" data-widget="captures" style="left:4em;top:0;width:37em;--d:1.2"></div>
+    <div class="unit" data-fold="captures">
+      <div class="hud boot" data-widget="captures" style="--d:1.2"></div>
     </div>
   </div>
 
   <div class="col right">
     <div class="unit" data-fold="fixture">
-      <div class="hud boot" data-widget="fixture" style="right:4.5em;top:0;text-align:right;--d:.25"></div>
+      <div class="hud boot" data-widget="fixture" style="--d:.25"></div>
     </div>
-    <div class="unit" data-fold="core" style="margin-top:1.4em">
+    <div class="unit" data-fold="core">
       <div data-widget="core" data-core>
-        <div class="hud layered boot" data-ring style="right:4.5em;top:0;width:13.5em;height:13.5em;--d:.5"></div>
-        <div class="hud corelab layered boot" data-label style="right:19.5em;top:3.2em;text-align:right;--d:.65"></div>
+        <div class="hud layered boot" data-ring style="--d:.5"></div>
+        <div class="hud corelab layered boot" data-label style="--d:.65"></div>
       </div>
     </div>
-    <div class="unit" data-fold="log" style="margin-top:1.4em">
-      <div class="hud boot" data-widget="log" style="right:4.5em;top:0;width:25em;--d:.9"></div>
+    <div class="unit" data-fold="log">
+      <div class="hud boot" data-widget="log" style="--d:.9"></div>
     </div>
-    <div class="unit" data-fold="debrief" style="margin-top:1.2em">
-      <div class="hud panel debrief layered boot" data-widget="debrief" style="right:4.5em;top:0;width:25em;--d:1.1"></div>
+    <div class="unit" data-fold="debrief">
+      <div class="hud panel debrief layered boot" data-widget="debrief" style="--d:1.1"></div>
     </div>
   </div>
 
+  <!-- the Edge Rail theme's rail: one button for each widget (main.js draws them, themes.css shows the rail) -->
+  <nav class="rail" data-rail aria-label="위젯 켜고 끄기"></nav>
   <div class="hud panel reader layered" data-reader hidden></div>
+  <!-- who made it: small, at the bottom in the middle, above the Dock -->
+  <div class="credit" aria-hidden="true">Made by Heo Jun Young</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

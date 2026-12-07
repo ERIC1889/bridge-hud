@@ -1,23 +1,32 @@
 import AppKit
 import HUDCore
 
-/// Makes the panel click-through except over the regions the web page reports as clickable.
+/// Makes the panel click-through except over the regions the web page reports as clickable, and tells the page
+/// where the pointer is while it is over one of its widgets.
 @MainActor
 final class MouseTracker {
     private let panel: NSPanel
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var inside = false
+    /// The pointer is being told to the page: it is over a clickable or a painted region.
+    private var watching = false
     /// A press that began on the page is still down: until it is released the panel keeps the mouse, so a widget
     /// dragged by its title is followed when the pointer runs ahead of it.
     private var held = false
 
-    /// Where the pointer is on the page while it is over a clickable region; nil once when it leaves. The page
-    /// cannot see this itself: its window is never key, and WebKit then ignores pointer moves.
+    /// Where the pointer is on the page while it is over a clickable or a painted region; nil once when it leaves.
+    /// The page cannot see this itself: its window is never key, and WebKit then ignores pointer moves.
     var onPointer: ((CGPoint?) -> Void)?
 
     var hitMap = HitMap(rects: []) {
         didSet { if hitMap != oldValue { update(at: NSEvent.mouseLocation) } }
+    }
+
+    /// The regions the page paints (its widgets): over them the page hears where the pointer is (a widget shows the
+    /// corner it is sized by), but clicks still go to the desktop unless a clickable region is there too.
+    var hoverMap = HitMap(rects: []) {
+        didSet { if hoverMap != oldValue { update(at: NSEvent.mouseLocation) } }
     }
 
     var isEnabled = true {
@@ -63,8 +72,9 @@ final class MouseTracker {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
         localMonitor = nil
-        if inside { onPointer?(nil) }
+        if watching { onPointer?(nil) }
         inside = false
+        watching = false
         panel.ignoresMouseEvents = true
     }
 
@@ -79,8 +89,12 @@ final class MouseTracker {
         if now != inside {
             inside = now
             Log.write(now ? "hit enter" : "hit leave")
-            if !now { onPointer?(nil) }
         }
-        if now { onPointer?(web) }
+        let seen = now || hoverMap.contains(webPoint: web)
+        if seen != watching {
+            watching = seen
+            if !seen { onPointer?(nil) }
+        }
+        if seen { onPointer?(web) }
     }
 }

@@ -1,0 +1,392 @@
+/* Themes of the desktop HUD (index.html only; the menu bar list and the alert keep their own look).
+   main.js writes the theme in use onto the scene as custom properties and data attributes (themes.js: themeView).
+   This sheet turns them into what is seen:
+     the colours and faces every theme sets,
+     the drawings a theme uses in place of the HUD's own instruments ([data-clock], [data-core-style], [data-branch]),
+     how captures and records are set ([data-captures], [data-records]),
+     the plate behind each unit ([data-plate]),
+     and last each theme's own rules ([data-look]).
+   The values below are Bridge Original's, for the moment before the script has run. */
+.scene.desk{--ink:#fff;--line:#d6ecff;--accent:#5aa2ff;--signal:#4dffd2;--plate:transparent;--edge:transparent;--r:0em;--pad-y:0em;--pad-x:0em;
+  --glow-c:rgba(50,130,255,.85);--font:"Avenir Next Condensed","Apple SD Gothic Neo",sans-serif;--display:var(--font);
+  --lab-case:uppercase;--lab-track:.18em;--lab-w:500;--gap:2.1em;
+  --h1:var(--line);--h2:var(--accent);--amb:var(--signal);color:var(--line);font-family:var(--font)}
+.scene.desk text{font-family:var(--font)}
+
+/* A theme without a glow has no filter on any layer; its pictures of captures are shown as they are.
+   A theme with one glows in its own colour (hud.css), also where the pointer rests. */
+.scene.desk[data-glow="0"] :is(.hud,.layered>:not(.mover):not(.layered):not(.glow-text),.mover>svg){filter:none}
+.scene.desk[data-glow="0"] .glow-text{text-shadow:inherit}
+.scene.desk[data-glow="0"] .caret{box-shadow:none}
+.scene.desk[data-glow="0"] .th .im :is(svg,img){filter:none}
+.scene.desk[data-glow="0"] :is(.brief [data-act].hot,.ent[data-act].hot .x){text-shadow:inherit;color:var(--accent)}
+.scene.desk:where(:not([data-look=bridge]))[data-glow="1"] :is(.brief [data-act].hot,.ent[data-act].hot .x){text-shadow:0 0 .5em var(--glow-c),0 0 1.4em var(--glow-c)}
+
+/* colours: hud.css has the first HUD's written out; here they follow the theme. Bridge Original keeps hud.css's
+   own (it is the first HUD), here and in how each unit holds its parts. :where keeps these as weak as
+   the rules they replace, so a look can still say otherwise. */
+.scene.desk:where(:not([data-look=bridge])) :where(.ev b,.vs,.panel .title,.tele b,.corelab .st,.corelab .pj,.brief p,.ent,.debrief .dtext,.reader .rtext){color:var(--ink)}
+.scene.desk:where(:not([data-look=bridge])) .cap .t.k{color:var(--ink)}
+.scene.desk:where(:not([data-look=bridge])) .lab{color:color-mix(in srgb,var(--line) 68%,transparent);font-weight:var(--lab-w);letter-spacing:var(--lab-track);text-transform:var(--lab-case)}
+.scene.desk:where(:not([data-look=bridge])) :is(.brief .by,.schemnote .lab,.sample-tag){text-transform:none;letter-spacing:.08em}
+.scene.desk:where(:not([data-look=bridge])) .ent .kind{color:color-mix(in srgb,var(--line) 82%,transparent)}
+.scene.desk:where(:not([data-look=bridge])) :is(.ent .w,.cap .t,.unsent){color:color-mix(in srgb,var(--line) 62%,transparent)}
+.scene.desk:where(:not([data-look=bridge])) :is(.lab.link,.lab.said){color:var(--line)}
+.scene.desk:where(:not([data-look=bridge])) .moving .fold-title{color:var(--signal)}
+.scene.desk:where(:not([data-look=bridge])) .debrief .dtext.busy{color:var(--line)}
+.scene.desk:where(:not([data-look=bridge])) .cd{color:var(--signal)}
+.scene.desk:where(:not([data-look=bridge])) .cut{color:var(--ink);border:.08em solid color-mix(in srgb,var(--line) 62%,transparent);background:color-mix(in srgb,var(--accent) 16%,transparent);white-space:nowrap}
+.scene.desk:where(:not([data-look=bridge])) .th .im{border-color:color-mix(in srgb,var(--line) 45%,transparent);background:#0b1220}
+.scene.desk:where(:not([data-look=bridge])) .th .im::after{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.scene.desk:where(:not([data-look=bridge])) .th .kept{border-top-color:var(--signal)}
+.scene.desk:where(:not([data-look=bridge])) :is(.vs,.panel .title,.corelab .st,.brief p){font-family:var(--display)}
+.scene.desk:where(:not([data-look=bridge])) [data-core][data-phase=attention] .art .acc{stroke:var(--signal)}
+.scene.desk:where(:not([data-look=bridge])) [data-core][data-phase=attention] .art .facc{fill:var(--signal)}
+/* the reader keeps its dark plate in every theme, so it keeps light type on it */
+.scene.desk:where(:not([data-look=bridge])) .reader{--ink:#fff;--line:#dfe7f2;--h1:var(--line);color:var(--line)}
+
+/* how each unit holds its parts */
+.scene.desk:where(:not([data-look=bridge])) .unit{color:var(--line)}
+.scene.desk:where(:not([data-look=bridge])) .unit .panel{padding:0}
+.scene.desk:where(:not([data-look=bridge])) .fold-title::before{content:"";flex:none;width:1.45em;height:1.45em;margin-right:.55em;background:var(--uniticon,none) center/contain no-repeat}
+.scene.desk[data-icons=none] .fold-title::before{display:none}
+.scene.desk:where(:not([data-look=bridge])) .brief p{margin:.45em 0 0;font-size:var(--fs-brief,1.3em);line-height:1.4;text-wrap:pretty}
+.scene.desk:where(:not([data-look=bridge])) .vs{font-size:var(--fs-vs,2.6em)}
+.scene.desk:where(:not([data-look=bridge])) .panel .title{font-size:var(--fs-title,1.8em);margin:.3em 0 .4em}
+.scene.desk:where(:not([data-look=bridge])) .tele{flex-wrap:wrap;gap:.6em 1.8em}
+.scene.desk:where(:not([data-look=bridge])) .tele b.trunc{max-width:13em}
+.scene.desk:where(:not([data-look=bridge])) .cap{flex-wrap:nowrap}
+.scene.desk:where(:not([data-look=bridge])) .debrief .dtext{height:auto;max-height:6.2em}
+.scene.desk:where(:not([data-look=bridge])) .logfoot{margin-top:.8em}
+
+/* --- the instruments a theme draws itself (art.js); the HUD's own stays in the page, not displayed --- */
+.scene.desk:not([data-clock=original]) [data-widget=dial]>:not(.art):not(.sample-tag),
+.scene.desk:not([data-core-style=original]) [data-ring]>:not(.art),
+.scene.desk:not([data-branch=original]) .schemw:not(.schemnote)>:not(.art){display:none}
+.scene.desk[data-clock=original] [data-widget=dial]>.art,
+.scene.desk[data-core-style=original] [data-ring]>.art,
+.scene.desk[data-branch=original] .schemw>.art{display:none}
+.scene.desk:not([data-clock=original]) [data-widget=dial]{width:auto;height:auto;min-width:7em}
+.scene.desk:not([data-core-style=original]) [data-ring]{height:auto}
+.scene.desk:not([data-branch=original]) .schemw:not(.schemnote){height:auto;margin:.9em 0 1em}
+.art{position:relative;color:var(--line);font-family:var(--display);font-variant-numeric:tabular-nums}
+.art svg{display:block;width:100%;height:auto;overflow:visible}
+.art small{display:block;font:var(--lab-w) .72em/1.3 var(--font);letter-spacing:var(--lab-track);text-transform:var(--lab-case);color:color-mix(in srgb,var(--line) 68%,transparent)}
+.art .acc{stroke:var(--accent)}.art .sig{stroke:var(--signal)}.art .facc{fill:var(--accent);stroke:none}.art .fsig{fill:var(--signal);stroke:none}.art .fink{fill:var(--ink);stroke:none}
+.art .dim{opacity:.32}
+/* clocks */
+.dayband{position:relative;height:.24em;margin-top:.75em;border-radius:1em;background:color-mix(in srgb,var(--line) 22%,transparent)}
+.dayband i{position:absolute;top:0;bottom:0;border-radius:1em;background:var(--accent)}
+.dayband u{position:absolute;top:-.3em;bottom:-.3em;width:.12em;margin-left:-.06em;border-radius:1em;background:var(--signal)}
+.art[data-art=digits] strong{display:block;font-size:3.5em;font-weight:var(--digit-w,200);line-height:1;letter-spacing:-.02em;color:var(--ink)}
+.art[data-art=digits] strong i{font-style:normal;opacity:.5;margin:0 .03em;position:relative;top:-.06em}
+.art[data-art=digits] small{margin-top:.6em}
+.art[data-art=analog]{width:9.6em}
+.art[data-art=analog] small{margin-top:.6em;text-align:center}
+.art[data-art=flip]{display:inline-block}
+.flipset{display:flex;align-items:center;gap:.5em}
+.flipset b{position:relative;display:block;min-width:1.5em;padding:.06em .14em;font:700 4.6em/1.12 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.03em;text-align:center;color:#1b1a17;border-radius:.11em;
+  background:linear-gradient(#f7f1df 0,#ebe4cf 49.2%,#16150f 49.2%,#16150f 50.8%,#ddd5bf 50.8%,#cfc7b0 100%);box-shadow:0 .05em .12em #000a,inset 0 0 0 .03em #0003;text-shadow:none}
+.flipset b::before,.flipset b::after{content:"";position:absolute;top:50%;width:.07em;height:.2em;margin-top:-.1em;background:#3a3832;border-radius:.02em}
+.flipset b::before{left:-.035em}.flipset b::after{right:-.035em}
+.art[data-art=flip] small{margin-top:.75em}
+.leaf{width:6.6em;text-align:center;border-radius:.35em;overflow:hidden;background:var(--leaf-bg,color-mix(in srgb,var(--ink) 94%,transparent));color:var(--leaf-ink,#15191f);box-shadow:0 .2em .7em #0005;text-shadow:none}
+.leaf small{padding:.5em 0 .42em;color:var(--leaf-top-ink,#fff);background:var(--leaf-top,var(--accent));font-size:.62em}
+.leaf strong{display:block;font-size:3.5em;font-weight:var(--leaf-w,600);line-height:1.12;letter-spacing:-.03em}
+.leaf span{display:block;padding:.32em 0 .5em;font:500 .86em/1 var(--font);opacity:.72}
+.art[data-art=horizon]{width:11.5em}
+.art[data-art=horizon] strong{display:block;margin-top:.15em;font-size:2.5em;font-weight:400;font-style:italic;line-height:1.1;color:var(--ink)}
+/* cores */
+.art[data-art=ring],.art[data-art=petals]{width:100%}
+.art[data-art=ring] text,.art[data-art=arc] text{font-family:var(--display);font-weight:var(--digit-w,300)}
+.art[data-art=bars] svg,.art[data-art=aurora] svg{margin-bottom:.45em}
+.art[data-art=bars] small,.art[data-art=aurora] small,.art[data-art=arc] small,.art[data-art=dot] small,.art[data-art=petals] small{text-align:center}
+.art[data-art=counter] .flipset b{font-size:2em;min-width:0;padding:.08em .2em}
+.art[data-art=counter] small{margin-top:.6em;text-align:center}
+.art[data-art=dot]{display:grid;justify-items:center;gap:.5em}
+.art[data-art=dot] i{width:1.5em;height:1.5em;border-radius:50%;background:var(--signal);box-shadow:0 0 0 .45em color-mix(in srgb,var(--signal) 22%,transparent)}
+/* branches */
+.words{display:flex;align-items:center;gap:.7em;flex-wrap:wrap;font:400 1em/1.3 var(--font)}
+.words b{padding:.18em .6em;font:500 .95em ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink);border-radius:.3em;background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.words span{font:.9em ui-monospace,"SF Mono",Menlo,monospace;opacity:.75}
+.words i{font-style:normal;opacity:.45}
+.words em{font-style:normal;color:var(--signal);font-weight:600}
+.run{display:flex;align-items:center;gap:.9em;font:500 .86em ui-monospace,"SF Mono",Menlo,monospace}
+.run .track{display:flex;flex:1;align-items:center;justify-content:space-evenly;min-height:2.2em;background:linear-gradient(transparent calc(50% - .06em),color-mix(in srgb,var(--accent) 70%,transparent) calc(50% - .06em) calc(50% + .06em),transparent calc(50% + .06em))}
+.run .track i{width:2.2em;font:700 1em/2.2em "Helvetica Neue",Arial,sans-serif;font-style:normal;text-align:center;color:var(--ink);border-radius:50%;background:var(--run-fill,#0f1d3a);box-shadow:0 0 0 .14em var(--accent)}
+.run b{color:var(--signal)}
+.tree{display:grid;gap:.35em;font:.92em/1.3 ui-monospace,"SF Mono",Menlo,monospace;padding-left:1.5em;position:relative}
+.tree::before{content:"";position:absolute;left:.42em;top:.6em;bottom:.6em;width:.1em;background:color-mix(in srgb,var(--line) 40%,transparent)}
+.tree span{position:relative;opacity:.6}
+.tree span::before{content:"";position:absolute;left:-1.34em;top:.42em;width:.5em;height:.5em;border-radius:50%;box-shadow:inset 0 0 0 .1em var(--line);background:var(--tree-bg,#1d2024)}
+.tree span.on{opacity:1;color:var(--ink)}
+.tree span.on::before{background:var(--signal);box-shadow:none}
+.tree em{font-style:normal;margin-left:.7em;color:var(--signal)}
+
+/* --- how the captures are shown --- */
+.scene.desk[data-captures=tiles] .th .im{border:0;border-radius:.8em;height:4.9em}
+.scene.desk[data-captures=tiles] .shot{border-radius:.8em}
+.scene.desk[data-captures=list] .cap{display:grid;grid-template-columns:auto 1fr 1fr;gap:.5em 1.2em;align-items:center}
+.scene.desk[data-captures=list] .capcol{grid-row:span 2}
+.scene.desk[data-captures=list] .th{display:flex;align-items:center;gap:.7em;width:auto;min-width:0;padding-bottom:.4em;border-bottom:.06em solid color-mix(in srgb,var(--line) 22%,transparent)}
+.scene.desk[data-captures=list] .th .im{flex:none;width:4.6em;height:2.9em}
+.scene.desk[data-captures=list] .th .t{margin:0}
+.scene.desk[data-captures=prints] .th{padding:.3em .3em .1em;background:#efe9db;box-shadow:0 .2em .6em #0006}
+.scene.desk[data-captures=prints] .th:nth-child(even){transform:rotate(-2deg)}
+.scene.desk[data-captures=prints] .th:nth-child(odd){transform:rotate(1.2deg)}
+.scene.desk[data-captures=prints] .th .im{border:0}
+.scene.desk[data-captures=prints] .th .t{color:#2a2622;margin:.25em 0 .2em;text-shadow:none}
+.scene.desk[data-captures=film] .cap{gap:.45em;padding:.85em .7em;background:
+  repeating-linear-gradient(90deg,#c9c1ad 0 .5em,transparent .5em 1.2em) 0 .22em/100% .32em no-repeat,
+  repeating-linear-gradient(90deg,#c9c1ad 0 .5em,transparent .5em 1.2em) 0 calc(100% - .22em)/100% .32em no-repeat,#0e0d0b;border-radius:.2em}
+.scene.desk[data-captures=film] .th .im{border:0}
+.scene.desk[data-captures=film] .th .t{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.68em}
+.scene.desk[data-captures=contact] .th{padding-bottom:.35em;border-bottom:.06em solid color-mix(in srgb,var(--accent) 60%,transparent)}
+.scene.desk[data-captures=contact] .th .im{border:0}
+.scene.desk[data-captures=highlights] .th{width:7.25em;background:var(--cap-bg,#071a42)}
+.scene.desk[data-captures=highlights] .th .im{height:auto;aspect-ratio:16/9;border:0}
+.scene.desk[data-captures=highlights] .th .t{margin:0;padding:.42em .55em;font-weight:650;color:var(--ink);border-left:.25em solid var(--accent)}
+
+/* --- how the records are written --- */
+.scene.desk[data-records=cards] [data-widget=log] .ent{margin-top:.4em;padding:.5em .75em;border-radius:calc(var(--r) * .5);background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.scene.desk[data-records=blocks] [data-widget=log] .ent{margin-top:.35em;padding:.5em .7em;border-left:.22em solid var(--accent);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.scene.desk[data-records=timeline] [data-widget=log] .ent{position:relative;margin:0 0 0 .35em;padding:.42em 0 .42em 1.1em;border-left:.1em solid color-mix(in srgb,var(--accent) 55%,transparent)}
+.scene.desk[data-records=timeline] [data-widget=log] .ent::before{content:"";position:absolute;left:-.34em;top:.95em;width:.56em;height:.56em;border-radius:50%;background:var(--accent)}
+.scene.desk[data-records=register] [data-widget=log] .ent{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.95em;padding-bottom:.42em;border-bottom:.06em dashed color-mix(in srgb,var(--line) 32%,transparent)}
+.scene.desk[data-records=observations] [data-widget=log] .ent{display:grid;grid-template-columns:1fr auto;gap:.1em 1em;margin-top:0;padding:.5em 0;border-top:.06em solid color-mix(in srgb,var(--line) 26%,transparent)}
+.scene.desk[data-records=observations] [data-widget=log] .ent .x{grid-column:1/-1;grid-row:2;font-family:var(--display)}
+.scene.desk[data-records=observations] [data-widget=log] .ent .w{grid-row:1;grid-column:2}
+.scene.desk[data-records=feed] [data-widget=log] .ent{display:grid;grid-template-columns:5.2em 3.6em minmax(0,1fr);align-items:center;gap:.7em;margin:0;padding:.5em 0;border-top:.06em solid color-mix(in srgb,var(--line) 24%,transparent)}
+.scene.desk[data-records=feed] [data-widget=log] .ent .w{grid-column:1;grid-row:1;font:650 .78em ui-monospace,"SF Mono",Menlo,monospace;color:var(--accent)}
+.scene.desk[data-records=feed] [data-widget=log] .ent .kind{grid-column:2;grid-row:1;width:auto}
+.scene.desk[data-records=feed] [data-widget=log] .ent .x{grid-column:3;grid-row:1}
+.scene.desk[data-records=commentary] [data-widget=log] .ent{align-items:center;margin-top:.42em}
+.scene.desk[data-records=commentary] [data-widget=log] .ent .w{order:-1;min-width:4.6em;padding:.25em .4em;font:700 .74em ui-monospace,"SF Mono",Menlo,monospace;text-align:center;color:var(--ink);background:color-mix(in srgb,var(--signal) 78%,transparent)}
+
+/* --- plates: what stands behind a unit ---
+   The page cannot blur the desktop behind its window, so glass is a tint the wallpaper shows through. Where no
+   plate stands (and no glow does the work), type keeps a soft dark edge to stay readable on the wallpaper. */
+.scene.desk[data-glow="0"]:is([data-plate=none],[data-plate=rule],[data-plate=bracket]){text-shadow:0 .06em .35em rgba(0,0,0,.55)}
+.scene.desk[data-glow="0"][data-plate=glass]{text-shadow:0 .05em .3em rgba(0,0,0,.35)}
+.scene.desk[data-plate=glass] .unit{background:linear-gradient(155deg,var(--plate),color-mix(in srgb,var(--plate) 82%,transparent));
+  box-shadow:inset 0 0 0 .07em var(--edge),inset 0 .08em 0 #ffffff2e,0 .7em 2em #0003}
+.scene.desk[data-plate=solid] .unit{background:var(--plate);box-shadow:inset 0 0 0 .07em var(--edge),0 .5em 1.6em #0004}
+.scene.desk[data-plate=outline] .unit{background:var(--plate);box-shadow:inset 0 0 0 .13em var(--edge)}
+.scene.desk[data-plate=rule] .unit{padding:var(--pad-y) 0 .1em;border-top:.07em solid var(--edge);border-radius:0}
+.scene.desk:not([data-plate=bracket]) .unit .br:not(.shot .br){display:none}
+/* a frame with two corners cut (the other two rounded) and a stripe on its top edge; the size corner moves inside the cut */
+.scene.desk[data-plate=frame] .unit{background:
+  linear-gradient(135deg,var(--edge) 0 .9em,transparent .9em) 0 0/2em 2em no-repeat,
+  linear-gradient(315deg,var(--edge) 0 .9em,transparent .9em) 100% 100%/2em 2em no-repeat,var(--plate);
+  border-radius:0 var(--r);clip-path:polygon(1.1em 0,100% 0,100% calc(100% - 1.1em),calc(100% - 1.1em) 100%,0 100%,0 1.1em);box-shadow:inset 0 0 0 .07em var(--edge)}
+.scene.desk[data-plate=frame] .unit::after{content:"";position:absolute;right:calc(var(--r) + .4em);top:0;width:5em;height:.28em;background:repeating-linear-gradient(115deg,var(--accent) 0 .22em,transparent .22em .5em)}
+.scene.desk[data-plate=frame] .grip{right:.55em;bottom:.55em}
+.scene.desk[data-plate=frame] .col.right .grip{right:auto;left:.1em;bottom:.1em}
+/* a ruled page with the accent down its inner edge */
+.scene.desk[data-plate=paper] .unit{background:repeating-linear-gradient(0deg,transparent 0 1.7em,color-mix(in srgb,var(--line) 9%,transparent) 1.7em calc(1.7em + .06em)),var(--plate);
+  box-shadow:inset .3em 0 0 color-mix(in srgb,var(--accent) 55%,transparent),0 .5em 1.6em #0004}
+/* a tile in the unit's own colour */
+.scene.desk[data-plate=tile] .unit{background:var(--tile,var(--plate));box-shadow:0 .5em 1.4em #0005}
+/* dark stone with one line of light on its top edge */
+.scene.desk[data-plate=basalt] .unit{background:linear-gradient(140deg,color-mix(in srgb,var(--plate) 86%,#6f9a8c 14%),var(--plate));box-shadow:inset 0 .07em 0 var(--edge),0 .5em 1.6em #0004}
+
+/* ===== looks ===== */
+/* Bridge Original: the first HUD, as it was made. Lines of light on the wallpaper, no plate; the right column reads
+   from the right. Every widget keeps its first place and size: the space above it (in the column's em, whatever
+   size the user gives the widget), its width, and where its parts stand in it. */
+.scene.desk[data-look=bridge]{--dial:17em;--ring:13.5em}
+.scene.desk[data-look=bridge] .col{gap:0}
+.scene.desk[data-look=bridge] .col .unit{width:auto}
+/* asked for: a very faint dark haze behind each widget so the type reads on a bright wallpaper. No box and no
+   padding: the first HUD's places and sizes stay as they are. */
+.scene.desk[data-look=bridge] .col .unit{background:rgba(4,10,22,.42);border-radius:1.4em;box-shadow:0 0 1.8em 1.3em rgba(4,10,22,.42)}
+.scene.desk[data-look=bridge] [data-fold=today]{margin-top:calc(1.9em / var(--s,1));gap:3.6em}
+.scene.desk[data-look=bridge] [data-fold=carryon]{margin-top:calc(4.6em / var(--s,1))}
+.scene.desk[data-look=bridge] [data-fold=captures]{margin-top:calc(2.6em / var(--s,1))}
+.scene.desk[data-look=bridge] :is([data-fold=core],[data-fold=log]){margin-top:calc(1.4em / var(--s,1))}
+.scene.desk[data-look=bridge] [data-fold=debrief]{margin-top:calc(1.2em / var(--s,1))}
+.scene.desk[data-look=bridge] .col :is([data-fold=carryon],[data-fold=captures]){width:37em}
+.scene.desk[data-look=bridge] .col :is([data-fold=log],[data-fold=debrief]){width:25em}
+.scene.desk[data-look=bridge] .col [data-widget=today]{flex:none;width:19em;margin-top:1.6em}
+.scene.desk[data-look=bridge] .memos{width:16.4em}
+.scene.desk[data-look=bridge] .brief .by{position:absolute;left:8.2em;top:0;margin:0}
+.scene.desk[data-look=bridge] .col.right :is([data-widget=fixture],[data-label]){text-align:right}
+.scene.desk[data-look=bridge] .col.right [data-core]{flex-direction:row-reverse;align-items:flex-start}
+.scene.desk[data-look=bridge] .col [data-label]{flex:none;margin-top:3.2em}
+.scene.desk[data-look=bridge] .corelab :is(.pj,.cnt,.tk){max-width:22em}
+.scene.desk[data-look=bridge] .fold-title{display:block;width:fit-content}
+.scene.desk[data-look=bridge] .col.right :is([data-fold=fixture],[data-fold=core]) .fold-title{margin-left:auto}
+/* folded, the day's list and the core's words go up to where the clock and the ring were */
+.scene.desk[data-look=bridge] .folded :is([data-widget=today],[data-label]){margin-top:0}
+.scene.desk[data-look=bridge] .reader{left:45em;right:34em}
+
+/* Jarvis Amber: the same instrument lit in amber, each unit in a cut-corner frame. */
+.scene.desk[data-look=amber]{--dial:11.5em;--ring:10em}
+.scene.desk[data-look=amber] .lab{color:var(--accent)}
+
+/* Glass: tinted panels, the system face, soft pills. */
+.scene.desk:is([data-look=glass],[data-look=softtile]) .cut{clip-path:none;border-radius:2em;border:0;padding:.5em 1.15em;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.scene.desk[data-look=glass] .lab{font-size:.8em}
+.scene.desk[data-look=glass] .th .im{border:0;border-radius:.55em}
+.scene.desk[data-look=glass] .ev{padding:.12em 0}
+.scene.desk[data-look=glass] .art[data-art=analog] circle.face{fill:color-mix(in srgb,var(--ink) 8%,transparent)}
+
+/* Minimal: no plate at all; one hairline over each unit, light type, words instead of buttons. */
+.scene.desk:is([data-look=minimal],[data-look=editorial],[data-look=island]) .cut{clip-path:none;border:0;border-bottom:.07em solid color-mix(in srgb,var(--line) 60%,transparent);padding:.2em .1em;background:none}
+.scene.desk[data-look=minimal]{font-weight:300;--digit-w:200}
+.scene.desk[data-look=minimal] .lab{font-size:.82em}
+.scene.desk[data-look=minimal] .ev b{font-weight:300}
+.scene.desk[data-look=minimal] .art[data-art=digits] strong{font-size:2.9em}
+
+/* Daybook: a ruled notebook page; the day as a leaf, the events down a line. */
+.scene.desk[data-look=daybook]{--leaf-top:#b04a3a;--leaf-bg:#f3eedf;--leaf-w:400}
+.scene.desk[data-look=daybook] [data-widget=today] .ev{position:relative;margin:0 0 0 .3em;padding:.3em 0 .3em 1.2em;border-left:.1em solid color-mix(in srgb,var(--accent) 60%,transparent)}
+.scene.desk[data-look=daybook] [data-widget=today] .ev::before{content:"";position:absolute;left:-.36em;top:.75em;width:.6em;height:.6em;border-radius:50%;background:var(--accent)}
+.scene.desk[data-look=daybook] [data-widget=today] .ev.far::before{background:none;box-shadow:inset 0 0 0 .1em var(--accent)}
+.scene.desk[data-look=daybook] [data-widget=today] .lab{margin-bottom:.5em}
+.scene.desk[data-look=daybook] .cut{clip-path:none;border-radius:.3em;background:none}
+.scene.desk[data-look=daybook] .debrief .b-p{padding-left:.8em;border-left:.07em solid color-mix(in srgb,var(--accent) 60%,transparent)}
+
+/* Clarity: black panels with a firm edge, large heavy type, solid buttons. */
+.scene.desk[data-look=clarity]{--digit-w:700;--fs-brief:1.36em;--fs-title:1.9em;font-weight:500}
+.scene.desk[data-look=clarity] .lab{font-size:.84em;color:var(--accent)}
+.scene.desk[data-look=clarity] :is(.ev b,.brief p,.panel .title,.corelab .st,.vs){font-weight:700}
+.scene.desk[data-look=clarity] .ev{font-size:1.3em}
+.scene.desk[data-look=clarity] .cut{clip-path:none;border:0;border-radius:.35em;padding:.5em 1.1em;font-weight:700;color:#0a0c0f;background:var(--ink)}
+.scene.desk[data-look=clarity] .ent{font-weight:500}
+
+/* Soft Tile: each unit a tile of its own colour, dark type, round corners everywhere. */
+.scene.desk[data-look=softtile]{font-weight:500;--digit-w:600}
+.scene.desk[data-look=softtile] [data-fold=briefing]{--tile:#f0e5c8}
+.scene.desk[data-look=softtile] [data-fold=today]{--tile:#c4dfcc}
+.scene.desk[data-look=softtile] [data-fold=carryon]{--tile:#ddd0ea}
+.scene.desk[data-look=softtile] [data-fold=captures]{--tile:#cfdcee}
+.scene.desk[data-look=softtile] [data-fold=fixture]{--tile:#f3d5c4}
+.scene.desk[data-look=softtile] [data-fold=core]{--tile:#d5e3c0}
+.scene.desk[data-look=softtile] [data-fold=log]{--tile:#e9e2d2}
+.scene.desk[data-look=softtile] [data-fold=debrief]{--tile:#cfe3e4}
+.scene.desk[data-look=softtile] .cut{background:color-mix(in srgb,var(--ink) 88%,transparent);color:#f6f3ea;font-weight:600}
+.scene.desk[data-look=softtile] .ev b{font-weight:600}
+.scene.desk[data-look=softtile] .art[data-art=digits]{padding:.7em 1em;border-radius:1em;background:color-mix(in srgb,var(--ink) 90%,transparent)}
+.scene.desk[data-look=softtile] .art[data-art=digits] strong{color:#f6f3ea;font-size:2.7em}
+.scene.desk[data-look=softtile] .art[data-art=digits] small{color:#f6f3eab0}
+.scene.desk[data-look=softtile] .art[data-art=digits] .dayband{background:#ffffff33}
+.scene.desk[data-look=softtile][data-records=cards] [data-widget=log] .ent{background:#ffffff8c}
+.scene.desk[data-look=softtile] .th .im{border:0;border-radius:.7em}
+
+/* Edge Rail: a rail of the eight widgets at the screen's edge; a press shows or hides one (main.js draws it).
+   Each panel carries the accent on its edge. */
+.rail{display:none}
+.scene.desk[data-look=rail] .rail{position:absolute;left:calc(var(--safe-left) + 1.2em);top:50%;z-index:2;transform:translateY(-50%);display:flex;flex-direction:column;gap:.35em;padding:.5em;
+  border-radius:var(--r);background:var(--plate);box-shadow:inset 0 0 0 .07em var(--edge)}
+.rail button{display:grid;place-items:center;width:2.6em;height:2.6em;padding:0;border:0;border-radius:max(.4em,calc(var(--r) - .5em));background:none;font:inherit;color:var(--ink);cursor:pointer}
+.rail button svg{width:1.4em;height:1.4em}
+.rail button.hot{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.rail button[aria-pressed=true]{color:#0b1513;background:var(--accent)}
+.scene.desk[data-look=rail] .col:not(.right){left:calc(var(--safe-left) + 7.6em)}
+.scene.desk[data-look=rail] .unit{box-shadow:inset .28em 0 0 var(--accent),inset 0 0 0 .07em var(--edge)}
+.scene.desk[data-look=rail] .cut{clip-path:none;border-radius:.4em}
+
+/* Flip Clock: split-flap numerals for the time and the tokens, cream chips for the hours, film for the captures. */
+.scene.desk[data-look=flip] .unit{box-shadow:inset 0 0 0 .13em var(--edge),inset 0 .2em 0 #ffffff12,0 .25em 0 #0b0b0a}
+.scene.desk[data-look=flip] [data-fold=today]{flex-direction:column;gap:1.1em}
+.scene.desk[data-look=flip] .ev b{min-width:0;padding:.08em .4em;border-radius:.2em;font-weight:600;color:#25221c;background:#e9e1cd}
+.scene.desk[data-look=flip] .ev.far b{background:#e9e1cd99}
+.scene.desk[data-look=flip] .cut{clip-path:none;border-radius:.25em;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.scene.desk[data-look=flip] .debrief .b-h{padding:.35em 0;border-top:.2em double color-mix(in srgb,var(--line) 60%,transparent);border-bottom:.06em solid color-mix(in srgb,var(--line) 35%,transparent)}
+
+/* Editorial: a printed page. The briefing is the headline; hairlines, a serif, small capitals. */
+.scene.desk[data-look=editorial]{--fs-brief:2.5em;--leaf-bg:transparent;--leaf-ink:var(--ink);--leaf-top:transparent;--leaf-top-ink:var(--line);--leaf-w:400}
+.scene.desk[data-look=editorial] .brief p{line-height:1.22;letter-spacing:-.01em}
+.scene.desk[data-look=editorial] [data-fold=briefing]{border-top:0;padding-top:0}
+.scene.desk[data-look=editorial] .leaf{box-shadow:none;text-align:left;width:auto;text-shadow:inherit}
+.scene.desk[data-look=editorial] .leaf strong{font-family:var(--display);font-style:italic;font-size:4.2em}
+.scene.desk[data-look=editorial] .leaf small{padding:0}
+.scene.desk[data-look=editorial] .leaf span{padding:.2em 0 0;font-family:var(--display);font-size:1em}
+.scene.desk[data-look=editorial] .ev{padding:.38em 0;margin:0;border-bottom:.06em solid color-mix(in srgb,var(--line) 28%,transparent)}
+.scene.desk[data-look=editorial] :is(.ev b,.ev .tt,.ent .x,.tele b){font-family:var(--display)}
+.scene.desk[data-look=editorial] .vs{font-style:italic}
+.scene.desk[data-look=editorial] .debrief .b-h{font-family:var(--display);font-style:italic;font-size:1.45em;font-weight:400}
+.scene.desk[data-look=editorial] .debrief .b-p:first-of-type::first-letter{font-family:var(--display);font-size:1.7em}
+.scene.desk[data-look=editorial] .th{padding:.25em;background:#ece5d4}
+.scene.desk[data-look=editorial] .th .t{color:#2a2622;text-shadow:none}
+
+/* Stamford Night: the match centre. The fixture is the poster (the wallpaper shows through its far side); royal
+   blue panels, heavy grotesque, pill buttons. */
+.scene.desk[data-look=stamford]{--fs-vs:4.5em;--leaf-top:#1746c8;--leaf-bg:#f6f8fc;--leaf-ink:#0b245f;--leaf-w:900;--run-fill:#143dac;--cap-bg:#071a42}
+.scene.desk[data-look=stamford] .lab{font-weight:800;color:color-mix(in srgb,var(--accent) 88%,transparent)}
+.scene.desk[data-look=stamford] [data-fold=fixture]{padding:1.5em 1.7em 1.6em;background:linear-gradient(95deg,#041b65f2 0,#09216ad9 46%,#07225b8c 100%);box-shadow:inset .38em 0 0 #437bff,0 .6em 2em #0006}
+/* the crest again behind the next match, large and faint at the card's right, cut by the plate */
+.scene.desk[data-look=stamford] [data-fold=fixture]{overflow:hidden}
+.scene.desk[data-look=stamford] [data-fold=fixture]::before{content:"";position:absolute;right:-2.4em;top:50%;width:12em;height:12em;
+  transform:translateY(-50%) rotate(-10deg);background:url(img/chelsea.svg) center/contain no-repeat;opacity:.17;pointer-events:none}
+.scene.desk[data-look=stamford] [data-fold=fixture]>.grip{left:.35em;bottom:.35em}
+.scene.desk[data-look=stamford] .vs{margin:.12em 0 .1em;font:900 var(--fs-vs)/1 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.07em}
+.scene.desk[data-look=stamford] .vs i{font-size:.3em;margin:0 .6em;vertical-align:middle;letter-spacing:0;opacity:.8}
+.scene.desk[data-look=stamford] .cd{display:inline-block;margin-top:.55em !important;padding:.32em .7em;font:650 .92em ui-monospace,"SF Mono",Menlo,monospace;color:#082467;border-radius:.15em;background:#f1f5ff}
+.scene.desk[data-look=stamford] [data-fold=briefing]{background:linear-gradient(140deg,#1a4fe4,#0a2da4);box-shadow:inset 0 -.32em 0 #95c0ff}
+.scene.desk[data-look=stamford] .brief p{font:750 1.5em/1.28 var(--font);letter-spacing:-.03em;text-wrap:balance}
+.scene.desk[data-look=stamford] .brief .by{display:none}
+/* the club's crest on the briefing: a large badge at its left, the line beside it, and a faint one behind the line's
+   end that the plate cuts. The picture is the user's own (web/img/chelsea.svg, kept out of the repository). */
+.scene.desk[data-look=stamford] [data-fold=briefing]{overflow:hidden;padding-left:calc(var(--pad-x) + 6.4em);min-height:7.6em;
+  display:flex;align-items:center}
+.scene.desk[data-look=stamford] [data-fold=briefing]::before{content:"";position:absolute;right:-2.6em;top:50%;width:11em;height:11em;
+  transform:translateY(-50%) rotate(-10deg);background:url(img/chelsea.svg) center/contain no-repeat;opacity:.08;pointer-events:none}
+.scene.desk[data-look=stamford] [data-fold=briefing]::after{content:"";position:absolute;left:1.15em;top:50%;width:5.4em;height:5.4em;
+  transform:translateY(-50%);border-radius:50%;background:url(img/chelsea.svg) center/contain no-repeat;
+  box-shadow:0 0 0 .2em #ffffff40,0 .35em 1.2em #00103daa;pointer-events:none}
+.scene.desk[data-look=stamford] [data-fold=briefing]>.grip{right:.35em;bottom:.35em}
+.scene.desk[data-look=stamford] .cut{clip-path:none;border:0;border-radius:2em;padding:.5em 1.1em;font-weight:650;background:#1a4cd6}
+.scene.desk[data-look=stamford] [data-widget=today] .ev{margin:0;padding:.36em 0;border-bottom:.06em solid #ffffff26}
+.scene.desk[data-look=stamford] .panel .title{font-weight:700;letter-spacing:-.02em}
+.scene.desk[data-look=stamford] [data-fold=debrief]{box-shadow:inset 0 .3em 0 #4c89ff,0 .5em 1.6em #0004}
+.scene.desk[data-look=stamford] .debrief .b-h{font:800 1.3em/1.2 var(--font);letter-spacing:-.03em}
+
+/* Arsenal Matchday: the programme. A red cover for the fixture, navy panels, slanted capitals. */
+.scene.desk[data-look=arsenal]{--fs-vs:4.6em;--leaf-top:#e61b3f;--leaf-bg:#fff;--leaf-ink:#161a29;--leaf-w:900}
+.scene.desk[data-look=arsenal] [data-fold=fixture]{padding:1.5em 1.7em;background:repeating-linear-gradient(128deg,transparent 0 1.9em,#ff556420 1.9em 2em),linear-gradient(112deg,#a90726,#ee1a3b)}
+.scene.desk[data-look=arsenal] [data-fold=fixture] .lab{color:#ffd9de}
+/* the club's crest, as on Stamford Night: a large badge at the briefing's left with the line beside it, and faint ones
+   at the right of the briefing and of the next match (that one blended into the red). The picture is the user's own (web/img/arsenal.svg, kept out of the
+   repository). */
+.scene.desk[data-look=arsenal] [data-fold=briefing]{overflow:hidden;padding-left:calc(var(--pad-x) + 6em);min-height:7.6em;
+  display:flex;align-items:center}
+.scene.desk[data-look=arsenal] :is([data-fold=briefing],[data-fold=fixture])::before{content:"";position:absolute;top:50%;width:11em;height:12.9em;
+  transform:translateY(-50%) rotate(-10deg);background:url(img/arsenal.svg) center/contain no-repeat;pointer-events:none}
+.scene.desk[data-look=arsenal] [data-fold=briefing]::before{right:-2.4em;opacity:.08}
+.scene.desk[data-look=arsenal] [data-fold=fixture]::before{right:-2.2em;opacity:.45;mix-blend-mode:soft-light}
+.scene.desk[data-look=arsenal] [data-fold=briefing]::after{content:"";position:absolute;left:1.3em;top:50%;width:4.6em;height:5.4em;
+  transform:translateY(-50%);background:url(img/arsenal.svg) center/contain no-repeat;filter:drop-shadow(0 .3em .7em #0009);pointer-events:none}
+.scene.desk[data-look=arsenal] [data-fold=briefing]>.grip{right:.35em;bottom:.35em}
+.scene.desk[data-look=arsenal] [data-fold=fixture]{overflow:hidden}
+.scene.desk[data-look=arsenal] [data-fold=fixture]>.grip{left:.35em;bottom:.35em}
+.scene.desk[data-look=arsenal] .vs{font:italic 900 var(--fs-vs)/1 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.07em;text-transform:uppercase}
+.scene.desk[data-look=arsenal] .vs i{font-size:.4em;margin:0 .3em}
+.scene.desk[data-look=arsenal] .cd{display:inline-block;margin-top:.5em !important;padding:.3em .75em;font-weight:700;color:#99132b;background:#fff}
+.scene.desk[data-look=arsenal] .brief p{font-weight:750;letter-spacing:-.02em}
+.scene.desk[data-look=arsenal] .cut{clip-path:none;border:0;padding:.48em 1.05em;font-weight:700;background:#e61b3f}
+.scene.desk[data-look=arsenal] .debrief .b-h{padding-left:.6em;font:800 1.3em/1.2 var(--font);letter-spacing:-.03em;border-left:.25em solid var(--signal)}
+.scene.desk[data-look=arsenal] .leaf{border-radius:0;border:.07em dashed #f3a5ad;background:none;color:var(--ink);box-shadow:none}
+.scene.desk[data-look=arsenal] .leaf small{background:none;color:#ffc6c6}
+
+/* Graphite: quiet grey panels; the work in hand carries a bar, the data is in the fixed-width face. */
+.scene.desk[data-look=graphite]{--digit-w:500}
+.scene.desk[data-look=graphite] [data-fold=carryon]{background:linear-gradient(110deg,#34383ef0,#1f2226f0);box-shadow:inset 0 .22em 0 #b3b8bf,inset 0 0 0 .07em var(--edge)}
+.scene.desk[data-look=graphite] :is(.tele b,.ev b,.cd,.corelab .el){font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.92em}
+.scene.desk[data-look=graphite] .cut{clip-path:none;border-radius:.35em;background:color-mix(in srgb,var(--ink) 9%,transparent);border-color:color-mix(in srgb,var(--line) 30%,transparent)}
+.scene.desk[data-look=graphite] .art[data-art=digits] strong{font:500 2.6em/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:-.04em}
+.scene.desk[data-look=graphite] .art[data-art=digits] strong::before{content:"$ ";opacity:.4}
+.scene.desk[data-look=graphite] .debrief .dtext{padding:.5em .8em;border-left:.15em solid #747b82;background:#101317}
+
+/* Ísland Dusk: basalt and northern light. The briefing stands under the aurora; contour lines, an italic serif. */
+.scene.desk[data-look=island]{--fs-brief:1.75em;--fs-vs:3.1em}
+.scene.desk[data-look=island] [data-fold=briefing]{min-height:9.5em;padding-bottom:1.5em;isolation:isolate;overflow:hidden;background:linear-gradient(176deg,#1f2e33 0,#3f5a55 36%,#565f6b 58%,#18232a 88%)}
+.scene.desk[data-look=island] [data-fold=briefing]::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(140deg,#1d2f34,#2b3c41);
+  clip-path:polygon(0 68%,12% 62%,21% 70%,32% 52%,48% 74%,60% 55%,69% 63%,81% 34%,90% 52%,100% 43%,100% 100%,0 100%)}
+.scene.desk[data-look=island] [data-fold=briefing]::after{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(ellipse at 66% 4%,#94d7b570,transparent 34%),radial-gradient(ellipse at 88% 16%,#aa9bc466,transparent 38%)}
+.scene.desk[data-look=island] [data-fold=briefing].folded{min-height:0;padding-bottom:var(--pad-y)}
+.scene.desk[data-look=island] [data-fold=briefing]>.grip{right:.35em;bottom:.35em}
+.scene.desk[data-look=island] .brief p{font-style:italic;text-shadow:0 .1em .5em #162422}
+.scene.desk[data-look=island] .vs{font-style:italic;letter-spacing:-.04em}
+.scene.desk[data-look=island] .debrief .b-h{font-family:var(--display);font-size:1.35em;font-weight:400}

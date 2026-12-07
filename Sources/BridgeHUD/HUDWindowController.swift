@@ -42,6 +42,9 @@ final class HUDWindowController: NSObject {
     private(set) var folded: [String]
     /// Where the user dragged widget groups to, as remembered in the state file.
     private(set) var moved: [String: MoveStore.Offset]
+    /// What the page is told about its look: the user's own themes and the look (AppController keeps both).
+    private var themes: [String: Any] = [:]
+    private var look: [String: Any] = [:]
     private let proxy = MessageProxy()
     private var mouseUpMonitor: Any?
     /// The last left press in the HUD panel: a file drag out of the page starts from it.
@@ -177,6 +180,7 @@ final class HUDWindowController: NSObject {
     func reload() {
         Log.write("web reload")
         mouseTracker.hitMap = HitMap(rects: []) // the reloaded page reports its own regions
+        mouseTracker.hoverMap = HitMap(rects: [])
         load()
     }
 
@@ -185,6 +189,7 @@ final class HUDWindowController: NSObject {
     fileprivate func webProcessEnded() {
         Log.write("web process ended")
         mouseTracker.hitMap = HitMap(rects: []) // nothing on the dead page takes clicks
+        mouseTracker.hoverMap = HitMap(rects: [])
         guard pendingReload == nil else { return }
         let wait = crashReloads.delay(at: ProcessInfo.processInfo.systemUptime)
         guard wait > 0 else { reloadAfterCrash(); return }
@@ -222,6 +227,8 @@ final class HUDWindowController: NSObject {
             Log.write("web ready")
             sent.reset() // a new or reloaded page has nothing yet
             sendEnv()
+            send(["themes": themes]) // before the look: it may name one of them
+            send(["look": look])
             send(["folds": folded])
             send(["moved": MoveStore.payload(moved)])
             onReady?()
@@ -230,7 +237,11 @@ final class HUDWindowController: NSObject {
         if type == "core.ack" { Log.write("msg core.ack") }
         if type == "fold" { handleFold(msg) }
         if type == "move" { handleMove(msg) }
-        if type == "paint" { onPaint?(Self.rects(from: msg)) }
+        if type == "paint" {
+            let rects = Self.rects(from: msg)
+            mouseTracker.hoverMap = HitMap(rects: rects)
+            onPaint?(rects)
+        }
         onMessage?(msg)
         if Self.clicks.contains(type) {
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.releaseKeyIfHeld() } }
@@ -240,7 +251,7 @@ final class HUDWindowController: NSObject {
     /// Messages sent by a click inside the HUD that leaves nothing to type into.
     /// `carryon.edit`, `memo.quick`, `log.edit`, `memo.edit` and `capture.keep` are not: the edit panel, the input
     /// window or the keep prompt takes the keyboard and gives it back when it closes. `capture.drag` is not either: the drag does when it ends.
-    private static let clicks: Set<String> = ["fold", "move", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start", "briefing.write",
+    private static let clicks: Set<String> = ["fold", "move", "size", "widget", "core.ack", "carryon.next", "carryon.open", "calendar.allow", "work.start", "briefing.write",
                                               "capture.shoot", "capture.folder", "capture.copy", "capture.open", "capture.trash",
                                               "capture.release"]
 
@@ -322,6 +333,16 @@ final class HUDWindowController: NSObject {
         moved = next
         Log.write("move \(id)")
         do { try MoveStore.save(moved, to: stateFile) } catch { Log.write("move save failed") }
+    }
+
+    /// The look and the user's own themes (`LookStore`): kept for a page that loads later, sent to this one.
+    func setLook(_ value: [String: Any], themes ownThemes: [String: Any]) {
+        if !NSDictionary(dictionary: ownThemes).isEqual(to: themes) {
+            themes = ownThemes
+            send(["themes": ownThemes])
+        }
+        look = value
+        send(["look": value])
     }
 
     /// Every widget group goes back to its own place.

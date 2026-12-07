@@ -1,6 +1,6 @@
 import Foundation
 
-/// The state file both stores write to: each changes its own key and leaves the rest of the file as it is.
+/// The state file the stores write to (folds, moved widgets, the look): each changes its own key and leaves the rest of the file as it is.
 enum StateFile {
     static func object(at url: URL) -> [String: Any] {
         guard let data = try? Data(contentsOf: url),
@@ -9,9 +9,14 @@ enum StateFile {
     }
 
     static func set(_ key: String, to value: Any, in url: URL) throws {
+        try set([key: value], in: url)
+    }
+
+    /// Sets several keys in one write.
+    static func set(_ values: [String: Any], in url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var object = object(at: url)
-        object[key] = value
+        object.merge(values) { _, new in new }
         let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         try data.write(to: url, options: .atomic)
     }

@@ -22,7 +22,8 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     private static let startSize = NSSize(width: 432, height: 260)
     private static let sizeRange: ClosedRange<CGFloat> = 120...900
 
-    /// Capture actions and menu rows (`menu.reload`, `menu.places`, `menu.config`, `menu.quit`) pressed in the list.
+    /// Capture actions, menu rows (`menu.reload`, `menu.places`, `menu.config`, `menu.quit`) and the look's settings
+    /// (`look.theme`, `look.widget`, `look.size`, `look.sizes`) pressed in the list.
     var onMessage: (([String: Any]) -> Void)?
     /// The list came up (true) or went away (false).
     var onOpenChange: ((Bool) -> Void)?
@@ -37,6 +38,8 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     private var captures: [String: Any]?
     private var log: [String: Any]?
     private var note = ""
+    private var look: [String: Any]?
+    private var themes: [String: Any] = [:]
     private var anchor = NSRect.zero
     private var globalMonitor: Any?
     private var localMonitor: Any?
@@ -89,6 +92,13 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
         if ready { push(["note": text]) }
     }
 
+    /// The look and the user's own themes, for the list's settings.
+    func send(look value: [String: Any], themes ownThemes: [String: Any]) {
+        look = value
+        themes = ownThemes
+        if ready, isOpen { push(["themes": ownThemes, "look": value]) }
+    }
+
     /// The page files may have moved (a new `webRoot`): the next opening builds the list again.
     func reset() {
         close()
@@ -119,6 +129,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
             if let captures { patch["captures"] = captures }
             if let log { patch["log"] = log }
             if !patch.isEmpty { push(patch) }
+            if let look { push(["themes": themes, "look": look]) }
         }
         watchClicksElsewhere()
         Log.write("shelf open")
@@ -185,6 +196,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
             if let captures { patch["captures"] = captures }
             if let log { patch["log"] = log }
             push(patch)
+            if let look { push(["themes": themes, "look": look]) }
         case "shelf.size":
             guard let panel, let w = (msg["w"] as? NSNumber)?.doubleValue, let h = (msg["h"] as? NSNumber)?.doubleValue,
                   Self.sizeRange.contains(CGFloat(w)), Self.sizeRange.contains(CGFloat(h)) else { return }
@@ -200,7 +212,8 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
             close()
             onMessage?(msg)
         default:
-            if type.hasPrefix("capture.") || type == "log.add" { onMessage?(msg) }
+            // The settings keep the list open: the user sees the HUD change behind it.
+            if type.hasPrefix("capture.") || type.hasPrefix("look.") || type == "log.add" { onMessage?(msg) }
         }
     }
 

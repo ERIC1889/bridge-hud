@@ -17,8 +17,15 @@ import Foundation
         let p = planHUD(screens: [builtin])!
         #expect(p.safeTop == 39); #expect(p.safeBottom == 83); #expect(p.safeLeft == 0); #expect(p.safeRight == 0)
     }
-    @Test func noBuiltinScreenMeansNoHUD() {
-        #expect(planHUD(screens: [external]) == nil)
+    @Test func theHUDGoesWhereItWasToldAndElseWhereThereIsAScreen() {
+        #expect(planHUD(screens: [builtin, external], prefer: .external)?.screenID == 2)
+        #expect(planHUD(screens: [external, builtin], prefer: .builtin)?.screenID == 1)
+        // the lid closed: the monitor; the monitor gone: the Mac's own screen
+        #expect(planHUD(screens: [external])?.screenID == 2)
+        #expect(planHUD(screens: [builtin], prefer: .external)?.screenID == 1)
         #expect(planHUD(screens: []) == nil)
+        #expect(pickScreen([builtin, external], kind: .external)?.id == 2)
+        #expect(pickScreen([builtin], kind: .external) == nil)
+        #expect(pickScreen([external], kind: .builtin) == nil)
     }
 }

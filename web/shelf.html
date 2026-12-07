@@ -20,10 +20,20 @@
     </div>
     <div class="note" data-note hidden></div>
     <div class="menu">
+      <div data-open-look>테마와 위젯</div>
       <div data-menu="reload">HUD 다시 불러오기</div>
       <div data-menu="places">위젯을 처음 자리로</div>
       <div data-menu="config">설정 폴더 열기</div>
       <div data-menu="quit">종료</div>
+    </div>
+    <!-- The look: the theme, and each widget on or off and its size. In place of the rest while it is open. -->
+    <div class="lookview" data-look hidden>
+      <div class="hrow"><span class="back" data-close-look>‹ 뒤로</span><span class="lab">테마와 위젯</span></div>
+      <div class="lab sub">테마</div>
+      <div class="looks" data-themes></div>
+      <div class="hrow sub"><span class="lab">위젯</span><span class="lab">크기</span></div>
+      <div class="wrows" data-widgets></div>
+      <div class="resetrow"><span data-reset-sizes>크기를 모두 처음으로</span></div>
     </div>
   </div>
 </div>

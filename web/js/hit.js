@@ -13,7 +13,7 @@ function measure(selector) {
 let last = '';
 function send() {
   const hit = measure('[data-hit]');
-  const paint = measure('.hud');
+  const paint = measure('.unit, [data-reader], .rail');
   const key = JSON.stringify([hit, paint]);
   if (key === last) return;
   last = key;
@@ -32,7 +32,8 @@ function schedule() {
   timer = setTimeout(() => { timer = null; send(); }, DEBOUNCE_MS);
 }
 
-// Reports clickable ([data-hit]) and painted (.hud) regions to the app, debounced to 100 ms.
+// Reports clickable ([data-hit]) and painted regions (the units with their plates, the reader, the rail) to the
+// app, debounced to 100 ms. The app also tells the page where the pointer is while it is over a painted region.
 export function watchRects() {
   window.addEventListener('resize', schedule);
   new MutationObserver((records) => { if (records.some(canMoveRect)) schedule(); }).observe(document.body, {

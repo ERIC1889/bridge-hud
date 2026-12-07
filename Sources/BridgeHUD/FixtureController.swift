@@ -31,6 +31,8 @@ final class FixtureController {
     private var lastAttempt: Date?
     private var failed = false
     private var fetching = false
+    /// The widget is on (the user may turn it off): only then is the feed fetched.
+    private var enabled = true
     private var hourly: Timer?
     private var kickoffTimer: Timer?
     private let session: URLSession
@@ -95,8 +97,15 @@ final class FixtureController {
         lastSuccess = (try? FileManager.default.attributesOfItem(atPath: cacheFile.path))?[.modificationDate] as? Date
     }
 
+    /// The widget was turned on or off. Off, nothing is fetched; on again, a fetch that fell due meanwhile happens.
+    func setEnabled(_ on: Bool) {
+        guard on != enabled else { return }
+        enabled = on
+        if on { check() }
+    }
+
     private func check() {
-        guard !fetching, FixtureFeed.isDue(now: Date(), lastSuccess: lastSuccess, lastAttempt: lastAttempt, failed: failed) else { return }
+        guard enabled, !fetching, FixtureFeed.isDue(now: Date(), lastSuccess: lastSuccess, lastAttempt: lastAttempt, failed: failed) else { return }
         fetching = true
         lastAttempt = Date()
         let asked = url

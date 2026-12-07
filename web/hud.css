@@ -1,5 +1,6 @@
-/* --top: where the layout starts; --right-top: where the right column starts (under the desktop's icons). */
-:root { --top: 0px; --right-top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
+/* --top: where the columns start; --right-top: where the right one starts (under the desktop's icons);
+   --room and --right-room: how far down each may go. main.js sets them (layout.js). */
+:root { --top: 0px; --right-top: 0px; --room: 100vh; --right-room: 100vh; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
 body.standalone { background: #030712; }
 
@@ -9,13 +10,13 @@ body.standalone { background: #030712; }
   font-family:"Avenir Next Condensed","Apple SD Gothic Neo",sans-serif;--h1:#D6ECFF;--h2:#5AA2FF;--amb:#4DFFD2;--glow:.45em}
 .scene *{box-sizing:border-box}
 
-/* HUD primitives. Every .hud glows. A .layered one has moving parts (.mover): its glow sits on its still
+/* HUD primitives. Every .hud glows (in the theme's colour, --glow-c; a theme without a glow turns it off in themes.css). A .layered one has moving parts (.mover): its glow sits on its still
    children instead, so no moving layer is inside a filter, and each mover draws its own glow once.
    Text with a mover inside (.glow-text: the typed lines, the core's status) glows by text-shadow. */
-.hud{position:absolute}
-.hud,.layered>:not(.mover):not(.layered):not(.glow-text),.mover>svg{filter:drop-shadow(0 0 var(--glow) rgba(50,130,255,.85))}
+.hud{position:relative}
+.hud,.layered>:not(.mover):not(.layered):not(.glow-text),.mover>svg{filter:drop-shadow(0 0 var(--glow) var(--glow-c,rgba(50,130,255,.85)))}
 .hud.layered{filter:none}
-.glow-text{text-shadow:0 0 var(--glow) rgba(50,130,255,.85)}
+.glow-text{text-shadow:0 0 var(--glow) var(--glow-c,rgba(50,130,255,.85))}
 .scene svg.g{display:block;width:100%;height:100%;overflow:visible}
 .s1{stroke:var(--h1);fill:none}.s2{stroke:var(--h2);fill:none}.sa{stroke:var(--amb);fill:none}.f1{fill:var(--h1)}
 .scene text{font-family:"Avenir Next Condensed","Apple SD Gothic Neo",sans-serif}
@@ -27,7 +28,7 @@ body.standalone { background: #030712; }
 .unsent{font-size:.82em;white-space:nowrap;color:rgba(214,236,255,.72)}
 .unsent b{font-weight:500;color:var(--amb);margin-right:.12em}
 .caret{display:inline-block;width:.09em;height:1em;margin-left:.12em;background:var(--amb);vertical-align:-.12em;
-  box-shadow:0 0 var(--glow) rgba(50,130,255,.85)}
+  box-shadow:0 0 var(--glow) var(--glow-c,rgba(50,130,255,.85))}
 
 .ev{display:flex;gap:1em;align-items:baseline;font-size:1.22em;font-weight:400;margin-top:.28em}
 .ev b{flex:none;font-weight:300;min-width:3.6em;color:#fff;white-space:nowrap}
@@ -36,7 +37,6 @@ body.standalone { background: #030712; }
 .ev .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.5em .6em;margin:-.5em -.6em}
 .ev.note{opacity:.7}
 .ev.ask{font-size:1em;margin-top:.7em}
-[data-widget=today]{width:19em}
 /* next fixture: nothing to show keeps the widget's place (its usual height), so the core below does not move;
    a copy from before a failed fetch is dimmed under its title */
 [data-widget=fixture] .ghost{height:7.13em}
@@ -70,7 +70,7 @@ body.standalone { background: #030712; }
 .brief p{font-size:1.28em;font-weight:300;color:#fff;margin-top:.15em;min-height:1.3em}
 .brief{max-width:60em}
 /* the word after the title: who wrote the line and when, or that Codex is writing */
-.brief .by{position:absolute;left:8.2em;top:0;white-space:nowrap;text-transform:none;letter-spacing:.08em;opacity:.75}
+.brief .by{margin-left:.9em;white-space:nowrap;text-transform:none;letter-spacing:.08em;opacity:.75}
 .brief [data-act]{cursor:pointer}
 .brief [data-act]:hover,.brief [data-act].hot{text-shadow:0 0 .5em rgba(90,162,255,.95),0 0 1.4em rgba(90,162,255,.55)}
 .folded .brief .by{display:none}
@@ -81,7 +81,7 @@ body.standalone { background: #030712; }
 
 [data-core][data-phase="attention"] .pulse circle{fill:url(#cgm)}
 [data-core][data-phase="stalled"]{opacity:.55}
-.corelab .pj,.corelab .cnt,.corelab .tk{max-width:22em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.corelab .pj,.corelab .cnt,.corelab .tk{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .corelab .el:empty,.corelab .pj:empty,.corelab .cnt:empty{display:none}
 .corelab .pj{font-size:1.05em;color:#fff}
 .corelab .tk{margin-top:.3em}
@@ -145,8 +145,8 @@ body.standalone { background: #030712; }
 .debrief .dbtn .lab{margin-left:auto}
 [data-widget=log] .sum[data-act],.debrief .dtext[data-act]{cursor:pointer}
 /* the reader: the whole text, in the free middle of the screen, on the one dark plate a long text needs */
-.reader{left:45em;right:34em;top:calc(var(--top) + 1.7em);max-width:54em;min-width:16em;z-index:5;
-  max-height:calc(100vh - var(--top) - var(--safe-bottom) - 3.4em);display:flex;flex-direction:column;
+.reader{position:absolute;left:calc(var(--safe-left) + 46em);right:calc(var(--safe-right) + 35.5em);top:var(--top);max-width:54em;min-width:16em;z-index:5;
+  max-height:calc(100vh - var(--top) - var(--safe-bottom) - 1.7em);display:flex;flex-direction:column;
   padding:1.3em 1.7em 1.2em;background:rgba(4,10,24,.82)}
 .reader[hidden]{display:none}
 .reader .rtext{flex:1;min-height:0;overflow-y:auto;margin:.8em 0 .9em;padding-right:.9em;font-size:1.1em;font-weight:300;line-height:1.62;color:#fff}
@@ -157,7 +157,7 @@ body.standalone { background: #030712; }
 .reader .rfoot{display:flex;align-items:center;gap:1.5em}
 .reader .rfoot .src{margin-right:auto}
 /* the last quick memos, under Today's buttons */
-.memos{margin-top:.8em;width:16.4em}
+.memos{margin-top:.8em}
 .memos .ent{font-size:1em;margin-top:.36em;gap:.7em}
 .memos .ent .kind{width:auto}
 .memos .ent.wait .w{color:var(--h1)}
@@ -209,20 +209,33 @@ body.standalone { background: #030712; }
 @keyframes hud-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.live .caret{animation:none}.live .boot{opacity:1;animation:none}}
 
-/* folding: columns flow; main.js sets each unit's height from its visible content */
-.col{position:absolute;left:0;right:0;top:var(--top);pointer-events:none}
-.col.right{top:var(--right-top)}
-.col .hud{pointer-events:auto}
-.unit{position:relative;transition:height .3s ease}
-.no-anim .unit{transition:none}
-@media (prefers-reduced-motion:reduce){.unit{transition:none}}
+/* The two columns. Each flows top to bottom at its side of the screen, from --top (the right one from
+   --right-top, under the desktop's icons); the middle stays free for the reader. A unit is as wide as its
+   column's measure (--w em) times its own size (--s, what the user gave it) and as tall as what it shows; the
+   theme gives it its plate (themes.css). A column taller than its room goes on in a second one beside it, towards
+   the middle of the screen. */
+.col{position:absolute;left:calc(var(--safe-left) + 4em);top:var(--top);max-height:var(--room);display:flex;flex-flow:column wrap;
+  align-items:flex-start;align-content:flex-start;gap:var(--gap,2.1em);pointer-events:none}
+.col.right{left:auto;right:calc(var(--safe-right) + 4.5em);top:var(--right-top);max-height:var(--right-room);flex-wrap:wrap-reverse}
+.unit{position:relative;flex:none;--w:40;width:calc(var(--w) * 1em);font-size:calc(1em * var(--s,1));padding:var(--pad-y,0em) var(--pad-x,0em);
+  border-radius:var(--r,0em);pointer-events:auto}
+.col.right .unit{--w:29}
+.unit[hidden]{display:none}
+.unit .hud{min-width:0;max-width:100%}
+/* the clock beside the day's list, the core's ring beside its words */
+[data-fold=today]{display:flex;align-items:flex-start;gap:1.7em}
+[data-widget=dial]{flex:none;width:var(--dial,15em);height:var(--dial,15em)}
+.col [data-widget=today]{flex:1}
+.col [data-core]{display:flex;align-items:center;gap:1.5em}
+.col [data-ring]{flex:none;width:var(--ring,12em);height:var(--ring,12em)}
+.col [data-label]{flex:1}
 /* a unit that was ever folded must not replay its appearance animation when shown again */
 .was-folded .boot{opacity:1;animation:none !important}
 
-.fold-title{position:relative;display:block;width:fit-content;cursor:pointer}
+/* a unit's first title: a click folds the unit, a drag moves it */
+.fold-title{position:relative;display:inline-flex;align-items:center;cursor:pointer}
 /* a unit held by its title and dragged: the title lights up until it is dropped */
 .moving .fold-title{color:var(--amb)}
-[data-fold=fixture] .fold-title,[data-fold=core] .fold-title{margin-left:auto}
 .fold-title::after{content:"";position:absolute;left:100%;top:50%;width:.5em;height:.5em;margin:-.42em 0 0 .75em;
   border:solid currentColor;border-width:0 .13em .13em 0;transform:rotate(45deg);opacity:0;transition:opacity .15s,transform .15s}
 .fold-title:hover::after,.fold-title.hot::after{opacity:.85}
@@ -239,16 +252,29 @@ body.standalone { background: #030712; }
 .folded [data-widget=today]>.memos,
 .folded [data-widget=log]>:not(.hrow),
 .folded [data-widget=debrief]>:not(.br):not(.row){display:none}
-.folded [data-widget=today]{left:4em !important;top:0 !important}
 .folded [data-widget=today]>.btns{margin-top:.6em !important}
-.folded [data-label]{right:4.5em !important;top:0 !important}
+
+/* The corner a unit is sized by. It is there while the pointer is on the unit, lights up under the pointer and
+   shows the size while it is dragged. It keeps its own size whatever the unit's is. */
+.grip{display:none;position:absolute;right:-.7em;bottom:-.7em;z-index:3;width:1.5em;height:1.5em;font-size:calc(1em / var(--s,1));font-style:normal;cursor:nwse-resize}
+.col.right .grip{right:auto;left:-.7em;cursor:nesw-resize}
+.near>.grip,.sizing>.grip{display:block}
+.grip::before{content:"";position:absolute;inset:.3em;border:solid var(--h1);border-width:0 .14em .14em 0;opacity:.75}
+.col.right .grip::before{border-width:0 0 .14em .14em}
+.grip.hot::before,.sizing>.grip::before{border-color:var(--amb);opacity:1}
+.sizing>.grip::after{content:attr(data-pct);position:absolute;right:0;top:100%;margin-top:.1em;font-size:.8em;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--amb)}
+.col.right .sizing>.grip::after{right:auto;left:0}
 
 /* alert panel (alert.html only): the one dark plate, a small core and its status line */
 .alert{font-size:12px;background:rgba(5,11,26,.9);border:1px solid rgba(150,195,255,.38);border-radius:.9em}
-.alert .unit{position:absolute;inset:0;transition:none}
-.alert .hud{top:50%}
+.alert .unit{position:absolute;inset:0;width:auto;padding:0;font-size:1em}
+.alert .hud{position:absolute;top:50%}
 .alert [data-ring]{left:1em;width:5.6em;height:5.6em;margin-top:-2.8em}
 .alert [data-label]{left:7.6em;right:1em;margin-top:-2.7em;text-align:left}
 .alert .corelab .st{font-size:1.5em;white-space:nowrap}
 .alert .corelab .pj{max-width:none}
 .alert .corelab .el,.alert .corelab .cnt,.alert .corelab .tk{display:none}
+
+/* who made it: a small line at the bottom in the middle, above the Dock, in the theme's ink */
+.credit{position:absolute;left:0;right:0;bottom:calc(var(--safe-bottom) + .8em);text-align:center;pointer-events:none;
+  font-size:.82em;font-weight:500;letter-spacing:.16em;white-space:nowrap;opacity:.5;text-shadow:0 .05em .4em rgba(0,0,0,.6)}

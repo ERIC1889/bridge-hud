@@ -10,6 +10,10 @@ public enum Paths {
     public static func stateFile(home: String) -> URL {
         configDir(home: home).appendingPathComponent("state.json")
     }
+    /// The user's own themes.
+    public static func themesFile(home: String) -> URL {
+        configDir(home: home).appendingPathComponent("themes.json")
+    }
     public static func carryOnFile(home: String) -> URL {
         configDir(home: home).appendingPathComponent("carryon.json")
     }

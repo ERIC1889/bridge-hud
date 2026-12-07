@@ -3,7 +3,7 @@ import ServiceManagement
 import HUDCore
 
 @MainActor
-final class AppController: NSObject, NSApplicationDelegate {
+final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var config: Config = .default
     private var statusItem: NSStatusItem?
     private let home = NSHomeDirectory()
@@ -28,6 +28,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let editPanel = EditPanelController()
     private let inputPanel = InputPanelController()
     private let hotKey = HotKey()
+    private var termSource: DispatchSourceSignal?
     private var memo: MemoController?
     private var captures: CaptureController?
     private var log: LogController?
@@ -37,13 +38,26 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let keepPanel = KeepPanelController()
     /// The classic menu, for a right click on the icon: it works even when the page files cannot be shown.
     private var statusMenu: NSMenu?
+    private var themeMenu: NSMenu?
+    private var widgetMenu: NSMenu?
+    /// The theme, the widgets that are off and their sizes (state file), and the user's own themes (themes.json).
+    private var look = Look()
+    private var ownThemes: [String: Any] = [:]
 
     func start() {
         let data = try? Data(contentsOf: Paths.configFile(home: home))
         let loaded = Config.load(from: data)
         config = loaded.config
         if let problem = loaded.problem { Log.write("config problem: \(problem)") }
+        look = LookStore.load(from: Paths.stateFile(home: home))
+        ownThemes = LookStore.customThemes(at: Paths.themesFile(home: home))
         installStatusItem(problem: loaded.problem)
+        // `pkill BridgeHUD` (the install script) ends the app the way Quit does: an open edit is saved.
+        signal(SIGTERM, SIG_IGN)
+        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        term.setEventHandler { NSApp.terminate(nil) }
+        term.resume()
+        termSource = term
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -97,6 +111,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.hud?.sendIfChanged("fixture", value)
         }
         self.fixture = fixture
+        fixture.setEnabled(!look.hidden.contains("fixture"))
         let captures = CaptureController(home: home, keepDays: config.captureKeepDays, copyOnShoot: config.captureCopy) { [weak self] value in
             self?.hud?.sendIfChanged("captures", value)
             self?.shelf.send(captures: value)
@@ -109,6 +124,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             if !open { self?.hud?.releaseKeyIfHeld() }
         }
         shelf.send(note: loaded.problem ?? "")
+        shelf.send(look: LookStore.payload(look), themes: ownThemes)
         keepPanel.onClose = { [weak self] in self?.hud?.releaseKeyIfHeld() }
         refreshHUD()
         fixture.start()
@@ -226,6 +242,16 @@ final class AppController: NSObject, NSApplicationDelegate {
         case "menu.places": resetMoves()
         case "menu.config": openConfigFolder()
         case "menu.quit": quit()
+        case "look.theme":
+            if let name = msg["name"] as? String { setLook(LookStore.choosing(name, in: look)) }
+        case "look.widget":
+            if let id = msg["id"] as? String, let on = msg["on"] as? Bool { setLook(LookStore.showing(id, on, in: look)) }
+        case "look.size":
+            if let id = msg["id"] as? String, let size = LookStore.requestedSize(msg["size"]) {
+                setLook(LookStore.sizing(id, to: size, in: look))
+            }
+        case "look.sizes":
+            setLook(Look(theme: look.theme, hidden: look.hidden))
         case "capture.drag":
             if let (file, rect) = dragRequest(msg) { shelf.beginDrag(file: file, rect: rect) }
         case "log.add":
@@ -254,14 +280,54 @@ final class AppController: NSObject, NSApplicationDelegate {
         return (file, CGRect(x: x, y: y, width: w, height: h))
     }
 
-    /// The capture list is read while something shows it: the HUD's Captures (visible and not folded) or the menu
+    /// The capture list is read while something shows it: the HUD's Captures (visible, on and not folded) or the menu
     /// bar list.
     private func updateCapturesVisible() {
-        let onDesktop = monitor?.isVisible == true && hud?.folded.contains("captures") == false
+        let visible = monitor?.isVisible == true
+        let onDesktop = visible && hud?.folded.contains("captures") == false && !look.hidden.contains("captures")
         captures?.setVisible(onDesktop || shelf.isOpen)
         // The Log is on the desktop and in the menu bar list (its record field); Debrief on the desktop only.
-        log?.setVisible(monitor?.isVisible == true || shelf.isOpen)
-        debrief?.setVisible(monitor?.isVisible == true)
+        log?.setVisible((visible && !look.hidden.contains("log")) || shelf.isOpen)
+        debrief?.setVisible(visible && !look.hidden.contains("debrief"))
+    }
+
+    /// Codex is asked for the briefing only while it can be read: the HUD known to be seen and the Briefing on.
+    private func updateBriefingVisible() {
+        briefing?.setVisible(monitor?.isSeen == true && !look.hidden.contains("briefing"))
+    }
+
+    /// A new look from the page, the menu bar list or the menu: remembered, drawn, and what an off widget needs stops.
+    /// The log names a widget at most, never a theme (the user's own may carry any name).
+    private func setLook(_ next: Look) {
+        guard next != look else { return }
+        let before = look
+        look = next
+        if next.theme != before.theme { Log.write("look theme") }
+        for (id, _) in LookStore.widgets where next.hidden.contains(id) != before.hidden.contains(id) {
+            Log.write("look widget \(id) \(!next.hidden.contains(id))")
+        }
+        if next.sized != before.sized { Log.write("look sizes count=\(next.sized.count)") }
+        do { try LookStore.save(next, to: Paths.stateFile(home: home)) } catch { Log.write("look save failed") }
+        pushLook()
+        fixture?.setEnabled(!next.hidden.contains("fixture"))
+        updateBriefingVisible()
+        updateCarryOnVisible()
+        updateCapturesVisible()
+    }
+
+    private func pushLook() {
+        let value = LookStore.payload(look)
+        hud?.setLook(value, themes: ownThemes)
+        shelf.send(look: value, themes: ownThemes)
+    }
+
+    /// themes.json may have changed (the config folder changed): read again, and drawn if it did.
+    private func readOwnThemes() {
+        let next = LookStore.customThemes(at: Paths.themesFile(home: home))
+        guard !NSDictionary(dictionary: next).isEqual(to: ownThemes) else { return }
+        ownThemes = next
+        Log.write("themes reload count=\(next.count)")
+        pushLook()
     }
 
     private func handle(_ effect: CoreEffect) {
@@ -332,6 +398,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     private func configFileChanged() {
+        readOwnThemes()
         let data = try? Data(contentsOf: Paths.configFile(home: home))
         let loaded = Config.load(from: data)
         // A broken file keeps the running settings; the menu still shows the problem only at launch.
@@ -417,14 +484,9 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     /// Creates, moves or closes the HUD window to match the built-in display.
     private func refreshHUD() {
-        let screens: [ScreenInfo] = NSScreen.screens.compactMap { screen in
-            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
-            let id = n.uint32Value
-            return ScreenInfo(id: id, isBuiltin: CGDisplayIsBuiltin(id) != 0,
-                              frame: screen.frame, visibleFrame: screen.visibleFrame)
-        }
-        guard let placement = planHUD(screens: screens) else {
-            if hud != nil { Log.write("no built-in screen: closing HUD") }
+        let screens: [ScreenInfo] = NSScreen.screens.compactMap(\.info)
+        guard let placement = planHUD(screens: screens, prefer: DisplayChoice.get(.widgets)) else {
+            if hud != nil { Log.write("no screen: closing HUD") }
             closeHUD()
             return
         }
@@ -435,6 +497,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             let hud = HUDWindowController(placement: placement, webRoot: webRoot, scale: config.scale, icons: config.desktopIcons,
                                            stateFile: Paths.stateFile(home: home))
             self.hud = hud
+            hud.setLook(LookStore.payload(look), themes: ownThemes)
             hud.onMessage = { [weak self] msg in
                 guard let self else { return }
                 switch msg["type"] as? String {
@@ -446,6 +509,16 @@ final class AppController: NSObject, NSApplicationDelegate {
                 case "fold":
                     self.updateCarryOnVisible()
                     self.updateCapturesVisible()
+                case "size":
+                    // A widget sized by its corner on the desktop, or given its own size back.
+                    if let id = msg["id"] as? String, let size = LookStore.requestedSize(msg["size"]) {
+                        self.setLook(LookStore.sizing(id, to: size, in: self.look))
+                    }
+                case "widget":
+                    // A widget turned off or on from the Edge Rail theme's rail.
+                    if let id = msg["id"] as? String, let on = msg["on"] as? Bool {
+                        self.setLook(LookStore.showing(id, on, in: self.look))
+                    }
                 case "capture.drag":
                     if let (file, rect) = self.dragRequest(msg) { self.hud?.beginDrag(file: file, rect: rect) }
                 case "work.start":
@@ -503,7 +576,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.setScanning(visible)
             self?.updateCarryOnVisible()
             // Before the schedule: it may draw at once, and Codex is asked then. Only a HUD known to be seen counts.
-            self?.briefing?.setVisible(self?.monitor?.isSeen == true)
+            self?.updateBriefingVisible()
             self?.schedule?.setVisible(visible)
             self?.updateCapturesVisible()
             if visible { self?.fixture?.shown() }
@@ -511,7 +584,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         // The page has said what it paints and no window covers it: from now on the HUD is known to be seen. The
         // schedule draws again so that the briefing hears today's entries with that.
         monitor.onMeasured = { [weak self] in
-            self?.briefing?.setVisible(self?.monitor?.isSeen == true)
+            self?.updateBriefingVisible()
             self?.schedule?.seenChanged()
         }
         monitor.onWake = { [weak hud] in hud?.call("window.hud && window.hud.boot()") }
@@ -533,7 +606,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         monitor.start()
         setScanning(monitor.isVisible)
         updateCarryOnVisible()
-        briefing?.setVisible(monitor.isSeen) // not yet: a new monitor only assumes the HUD is visible
+        updateBriefingVisible() // not yet seen: a new monitor only assumes the HUD is visible
         schedule?.setVisible(monitor.isVisible)
         updateCapturesVisible()
     }
@@ -541,7 +614,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     /// Git is read only while the carry-on panel can be seen: the HUD visible and the panel not folded (spec 4.9).
     /// Folded, it still shows and switches its project; unfolding reads at once.
     private func updateCarryOnVisible() {
-        carryOn?.setVisible(monitor?.isVisible == true && hud?.folded.contains("carryon") == false)
+        carryOn?.setVisible(monitor?.isVisible == true && hud?.folded.contains("carryon") == false && !look.hidden.contains("carryon"))
     }
 
     @objc private func reloadHUD() { hud?.reload() }
@@ -563,6 +636,20 @@ final class AppController: NSObject, NSApplicationDelegate {
         let places = NSMenuItem(title: "위젯을 처음 자리로", action: #selector(resetMoves), keyEquivalent: "")
         places.target = self
         menu.addItem(places)
+        // The theme and the widgets, also here: this menu works when the list's page cannot be shown.
+        let themes = NSMenu()
+        themes.delegate = self
+        themeMenu = themes
+        let themeItem = NSMenuItem(title: "테마", action: nil, keyEquivalent: "")
+        themeItem.submenu = themes
+        menu.addItem(themeItem)
+        let widgets = NSMenu()
+        widgets.delegate = self
+        widgets.autoenablesItems = false // the size row is dimmed when no widget has a size of its own
+        widgetMenu = widgets
+        let widgetItem = NSMenuItem(title: "위젯", action: nil, keyEquivalent: "")
+        widgetItem.submenu = widgets
+        menu.addItem(widgetItem)
         let open = NSMenuItem(title: "설정 폴더 열기", action: #selector(openConfigFolder), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
@@ -592,6 +679,63 @@ final class AppController: NSObject, NSApplicationDelegate {
             shelf.toggle(under: statusItem?.button, webRoot: webRoot)
         }
     }
+
+    /// The two submenus are drawn as they open, with a mark on the theme in use and on the widgets that are on.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if menu === themeMenu {
+            for name in LookStore.themeNames(custom: ownThemes) {
+                let item = NSMenuItem(title: name, action: #selector(chooseTheme(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = name
+                item.state = name == look.theme ? .on : .off
+                menu.addItem(item)
+            }
+        } else if menu === widgetMenu {
+            for (id, label) in LookStore.widgets {
+                let item = NSMenuItem(title: label, action: #selector(toggleWidget(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = id
+                item.state = look.hidden.contains(id) ? .off : .on
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            // which screen the widgets are on; a monitor only when one is there
+            let now = DisplayChoice.get(.widgets) ?? .builtin
+            for (kind, title) in [(DisplayKind.builtin, "맥북 화면에 두기"), (.external, "외부 모니터에 두기")] {
+                let item = NSMenuItem(title: title, action: #selector(chooseWidgetScreen(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = kind.rawValue
+                item.state = kind == now ? .on : .off
+                item.isEnabled = NSScreen.of(kind) != nil
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            let sizes = NSMenuItem(title: "위젯 크기를 처음으로", action: #selector(resetSizes), keyEquivalent: "")
+            sizes.target = self
+            sizes.isEnabled = !look.sized.isEmpty
+            menu.addItem(sizes)
+        }
+    }
+
+    @objc private func chooseTheme(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        setLook(LookStore.choosing(name, in: look))
+    }
+
+    @objc private func toggleWidget(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        setLook(LookStore.showing(id, look.hidden.contains(id), in: look))
+    }
+
+    @objc private func chooseWidgetScreen(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let kind = DisplayKind(rawValue: raw), NSScreen.of(kind) != nil else { return }
+        DisplayChoice.set(.widgets, kind)
+        Log.write("display part=widgets kind=\(kind.rawValue) menu=1")
+        refreshHUD()
+    }
+
+    @objc private func resetSizes() { setLook(Look(theme: look.theme, hidden: look.hidden)) }
 
     @objc private func openConfigFolder() {
         let dir = Paths.configDir(home: home)
